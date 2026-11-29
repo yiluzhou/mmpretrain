@@ -84,7 +84,8 @@ class Attention(nn.Module):
         if rpe:
             coords_h = torch.arange(input_size)
             coords_w = torch.arange(input_size)
-            coords = torch.stack(torch.meshgrid([coords_h, coords_w]))
+            coords = torch.stack(
+                torch.meshgrid([coords_h, coords_w], indexing='ij'))
             coords_flatten = torch.flatten(coords, 1)
             relative_coords = coords_flatten[:, :,
                                              None] - coords_flatten[:, None, :]
@@ -483,7 +484,8 @@ class HiViT(BaseBackbone):
             # window
             coords_h = torch.arange(Hp)
             coords_w = torch.arange(Wp)
-            coords = torch.stack(torch.meshgrid([coords_h, coords_w]))
+            coords = torch.stack(
+                torch.meshgrid([coords_h, coords_w], indexing='ij'))
             coords_flatten = torch.flatten(coords, 1)
             relative_coords = coords_flatten[:, :,
                                              None] - coords_flatten[:, None, :]
