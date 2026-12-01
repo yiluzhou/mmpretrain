@@ -868,6 +868,9 @@ class OPTModel(OPTPreTrainedModel):
 @register_hf_model()
 class OPTForCausalLM(OPTPreTrainedModel, GenerationMixin):
     _keys_to_ignore_on_load_missing = [r'lm_head.weight']
+    # The decoder keeps its own tuple cache. Without this, Transformers 4.42
+    # and later hand ``generate`` a ``DynamicCache`` it cannot use.
+    _is_stateful = True
 
     def __init__(self, config):
         super().__init__(config)
