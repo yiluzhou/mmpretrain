@@ -675,6 +675,19 @@ class TestLighting(TestCase):
             '-0.5675, 0.7192, 0.4009]], alphastd=25.5, to_rgb=False)')
 
 
+class _AlbuDataset(torch.utils.data.Dataset):
+
+    def __init__(self, transform, img):
+        self.transform = transform
+        self.img = img
+
+    def __len__(self):
+        return 4
+
+    def __getitem__(self, i):
+        return self.transform(dict(img=self.img.copy()))['img']
+
+
 class TestAlbumentations(TestCase):
     DEFAULT_ARGS = dict(
         type='Albumentations', transforms=[dict(type='ChannelShuffle', p=1)])
@@ -783,11 +796,16 @@ class TestAlbumentations(TestCase):
             A.HorizontalFlip(p=0.5),
             A.RandomBrightnessContrast(p=0.2),
         ])
+        if hasattr(ablu_transform_3rd, 'set_random_seed'):
+            # albumentations 2 has its own generator; the transform seeds it
+            # from torch.initial_seed()
+            ablu_transform_3rd.set_random_seed(0)
         transformed_image_3rd = ablu_transform_3rd(
             image=copy.deepcopy(ori_img))['image']
 
         np.random.seed(0)
         random.seed(0)
+        torch.manual_seed(0)
         results = dict(img=copy.deepcopy(ori_img))
         cfg = copy.deepcopy(self.DEFAULT_ARGS)
         cfg['transforms'] = [
@@ -814,6 +832,39 @@ class TestAlbumentations(TestCase):
 
     @pytest.mark.skipif(
         albumentations is None, reason='No Albumentations module.')
+    @pytest.mark.skipif(
+        albumentations is None, reason='No Albumentations module.')
+    def test_seeded_from_torch(self):
+        if not hasattr(albumentations.Compose, 'set_random_seed'):
+            self.skipTest('albumentations 1.x uses the global random module')
+        cfg = dict(
+            type='Albumentations',
+            transforms=[
+                dict(type='RandomBrightnessContrast', p=1.0),
+                dict(type='GaussNoise', p=1.0)
+            ])
+        img = np.random.randint(0, 256, (32, 32, 3), np.uint8)
+
+        def run(seed):
+            torch.manual_seed(seed)
+            transform = TRANSFORMS.build(cfg)
+            return [transform(dict(img=img.copy()))['img'] for _ in range(4)]
+
+        # the same seed gives the same augmentations
+        for a, b in zip(run(0), run(0)):
+            np.testing.assert_array_equal(a, b)
+        self.assertFalse(
+            all(np.array_equal(a, b) for a, b in zip(run(0), run(1))))
+
+        # data loader workers draw different augmentations
+        torch.manual_seed(0)
+        loader = torch.utils.data.DataLoader(
+            _AlbuDataset(TRANSFORMS.build(cfg), img),
+            batch_size=None,
+            num_workers=2)
+        first, second = list(loader)[:2]  # one sample from each worker
+        self.assertFalse(np.array_equal(first, second))
+
     def test_repr(self):
         cfg = copy.deepcopy(self.DEFAULT_ARGS)
         transform = TRANSFORMS.build(cfg)

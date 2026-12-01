@@ -2,6 +2,7 @@
 import inspect
 import math
 import numbers
+import os
 import re
 import string
 from enum import EnumMeta
@@ -1186,6 +1187,8 @@ class Albumentations(BaseTransform):
 
         self.aug = albu_Compose(
             [self.albu_builder(t) for t in self.transforms])
+        # process in which ``self.aug`` was last seeded, see `_seed`
+        self._seeded_in: Optional[int] = None
 
         if not keymap:
             self.keymap_to_albu = dict(img='image')
@@ -1256,6 +1259,7 @@ class Albumentations(BaseTransform):
 
         # dict to albumentations format
         results = self.mapper(results, self.keymap_to_albu)
+        self._seed()
         results = self.aug(**results)
 
         # back to the original format
@@ -1263,6 +1267,24 @@ class Albumentations(BaseTransform):
         results['img_shape'] = results['img'].shape[:2]
 
         return results
+
+    def _seed(self) -> None:
+        """Seed the random generator of albumentations 2 once per process.
+
+        Albumentations 2 draws its random numbers from a generator owned by
+        ``Compose`` and seeded from the operating system when it is built, not
+        from ``random`` or ``numpy``. Without this, training was not
+        reproducible with a fixed ``randomness.seed``, and the data loader
+        workers, forked with a copy of the same generator, all drew the same
+        augmentations. The seed is ``torch.initial_seed()``: the seed MMEngine
+        sets, or in a data loader worker the seed of that worker.
+        """
+        if not hasattr(self.aug, 'set_random_seed'):
+            return  # albumentations 1.x uses the global ``random`` module
+        pid = os.getpid()
+        if self._seeded_in != pid:
+            self.aug.set_random_seed(torch.initial_seed() % 2**32)
+            self._seeded_in = pid
 
     def __repr__(self):
         """Print the basic information of the transform.
