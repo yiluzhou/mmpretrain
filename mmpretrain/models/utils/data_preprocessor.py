@@ -15,6 +15,20 @@ from mmpretrain.structures import (DataSample, MultiTaskDataSample,
 from .batch_augments import RandomBatchAugment
 
 
+def _can_stack(inputs) -> bool:
+    """Whether a list of images gives the same result when processed as one
+    batch: (C, H, W) tensors of one shape, dtype and device."""
+    if not isinstance(inputs, (list, tuple)) or not inputs:
+        return False
+    first = inputs[0]
+    if type(first) is not torch.Tensor or first.dim() != 3:
+        return False
+    return all(
+        type(t) is torch.Tensor and t.shape == first.shape
+        and t.dtype == first.dtype and t.device == first.device
+        for t in inputs)
+
+
 @MODELS.register_module()
 class ClsDataPreprocessor(BaseDataPreprocessor):
     """Image pre-processor for classification tasks.
@@ -52,6 +66,12 @@ class ClsDataPreprocessor(BaseDataPreprocessor):
         batch_augments (dict, optional): The batch augmentations settings,
             including "augments" and "probs". For more details, see
             :class:`mmpretrain.models.RandomBatchAugment`.
+        channels_last (bool): Whether to return the batch inputs in the
+            ``torch.channels_last`` memory format. Convolutions then run in
+            NHWC layout, which is faster on tensor cores, especially with
+            mixed precision. The values do not change, but the convolution
+            kernels and so the rounding of the results can. Defaults to
+            False.
     """
 
     def __init__(self,
@@ -62,8 +82,10 @@ class ClsDataPreprocessor(BaseDataPreprocessor):
                  to_rgb: bool = False,
                  to_onehot: bool = False,
                  num_classes: Optional[int] = None,
-                 batch_augments: Optional[dict] = None):
+                 batch_augments: Optional[dict] = None,
+                 channels_last: bool = False):
         super().__init__()
+        self.channels_last = channels_last
         self.pad_size_divisor = pad_size_divisor
         self.pad_value = pad_value
         self.to_rgb = to_rgb
@@ -106,6 +128,11 @@ class ClsDataPreprocessor(BaseDataPreprocessor):
             dict: Data in the same format as the model input.
         """
         inputs = self.cast_data(data['inputs'])
+
+        if _can_stack(inputs):
+            # Images of one size (the usual case in training): process them
+            # as one batch tensor instead of one by one, with the same result.
+            inputs = torch.stack(inputs)
 
         if isinstance(inputs, torch.Tensor):
             # The branch if use `default_collate` as the collate_fn in the
@@ -193,6 +220,9 @@ class ClsDataPreprocessor(BaseDataPreprocessor):
                     sample.set_gt_score(score)
         elif isinstance(sample_item, MultiTaskDataSample):
             data_samples = self.cast_data(data_samples)
+
+        if self.channels_last and inputs.dim() == 4:
+            inputs = inputs.contiguous(memory_format=torch.channels_last)
 
         return {'inputs': inputs, 'data_samples': data_samples}
 

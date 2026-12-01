@@ -103,6 +103,61 @@ class TestClsDataPreprocessor(TestCase):
         self.assertIn('inputs', processed_data)
         self.assertIsNone(processed_data['data_samples'])
 
+    def test_channels_last(self):
+        cfg = dict(
+            type='ClsDataPreprocessor',
+            mean=[127.5, 127.5, 127.5],
+            std=[127.5, 127.5, 127.5])
+        data = {'inputs': [torch.randint(0, 256, (3, 32, 32))] * 2}
+        expected = MODELS.build(cfg)(data)['inputs']
+        inputs = MODELS.build(dict(cfg, channels_last=True))(data)['inputs']
+        self.assertTrue(
+            inputs.is_contiguous(memory_format=torch.channels_last))
+        self.assertTrue(torch.equal(inputs, expected))
+
+    def test_uniform_batch_matches_per_image(self):
+        # Images of one size are processed as one batch; the result must be
+        # the same as processing them one by one (the previous code).
+        from mmengine.model.utils import stack_batch
+
+        def per_image(processor, inputs):
+            out = []
+            for input_ in inputs:
+                if processor.to_rgb and input_.size(0) == 3:
+                    input_ = input_.flip(0)
+                input_ = input_.float()
+                if processor._enable_normalize:
+                    input_ = (input_ - processor.mean) / processor.std
+                out.append(input_)
+            return stack_batch(out, processor.pad_size_divisor,
+                               processor.pad_value)
+
+        cfgs = [
+            dict(),
+            dict(
+                to_rgb=True,
+                mean=[123.675, 116.28, 103.53],
+                std=[58.395, 57.12, 57.375]),
+            dict(
+                to_rgb=True,
+                mean=[123.675, 116.28, 103.53],
+                std=[58.395, 57.12, 57.375],
+                pad_size_divisor=32,
+                pad_value=1.5),
+        ]
+        shapes = [(3, 224, 224), (3, 255, 250), (1, 64, 64)]
+        for cfg in cfgs:
+            processor = MODELS.build(dict(type='ClsDataPreprocessor', **cfg))
+            for shape in shapes:
+                inputs = [
+                    torch.randint(0, 256, shape, dtype=torch.uint8)
+                    for _ in range(4)
+                ]
+                expected = per_image(processor, inputs)
+                got = processor({'inputs': inputs})['inputs']
+                self.assertEqual(got.shape, expected.shape)
+                self.assertTrue(torch.equal(got, expected), (cfg, shape))
+
 
 class TestSelfSupDataPreprocessor(TestCase):
 
