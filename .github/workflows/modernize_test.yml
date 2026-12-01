@@ -4,14 +4,16 @@ on:
   push:
     branches:
       - modernize-2026
+      - optimize-2026
   workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# MMEngine and MMCV are built from the forks' modernize-2026 branches by
-# scripts/install_deps.sh (no released wheels support this stack). Hosted
+# MMEngine and MMCV are built by scripts/install_deps.sh from the forks'
+# branch of the same name as this one (no released wheels support this
+# stack). Hosted
 # runners have no GPU, so MMCV gets its CPU operators and the tests run on
 # the CPU.
 jobs:
@@ -41,6 +43,8 @@ jobs:
           python -m pip install -U pip
           pip install torch==${{ matrix.torch }} torchvision==${{ matrix.torchvision }} --index-url https://download.pytorch.org/whl/cpu
       - name: Install MMEngine and MMCV
+        env:
+          BRANCH: ${{ github.ref_name == 'optimize-2026' && 'optimize-2026' || 'modernize-2026' }}
         run: bash .github/workflows/scripts/install_deps.sh
       - name: Install other dependencies
         run: |
