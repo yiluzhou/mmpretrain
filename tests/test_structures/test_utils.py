@@ -61,3 +61,27 @@ class TestStructureUtils(TestCase):
         self.assertEqual(batch_score[2].tolist(), [1, 1, 0, 0, 1])
         self.assertEqual(batch_score[3].tolist(), [0, 0, 0, 0, 0])
         self.assertEqual(batch_score[4].tolist(), [0, 0, 0, 0, 0])
+
+    def test_batch_label_to_onehot_single_label(self):
+
+        def reference(batch_label, split_indices, num_classes):
+            onehot = torch.nn.functional.one_hot(batch_label, num_classes)
+            return torch.stack(
+                [x.sum(0) for x in tensor_split(onehot, split_indices)])
+
+        cases = [
+            [torch.tensor([i % 7]) for i in range(16)],  # one label each
+            [torch.tensor([3])],  # a batch of one
+            # as many labels as samples, but not one per sample
+            [
+                torch.tensor([1, 2]),
+                torch.tensor([], dtype=torch.int64),
+                torch.tensor([3])
+            ],
+        ]
+        for labels in cases:
+            batch_label, split_indices = cat_batch_labels(labels)
+            got = batch_label_to_onehot(batch_label, split_indices, 7)
+            expected = reference(batch_label, split_indices, 7)
+            self.assertEqual(got.dtype, expected.dtype)
+            self.assertTrue(torch.equal(got, expected))
