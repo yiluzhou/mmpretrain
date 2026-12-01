@@ -1,9 +1,12 @@
-# Python 3.13+ and PyTorch 2.10+ (modernize-2026 branch)
+# Python 3.13+ and PyTorch 2.10+ (optimize-2026 branch)
 
-The `modernize-2026` branch runs on Python 3.13 and 3.14, PyTorch 2.10 to
+The `optimize-2026` branch trains faster and with less reserved GPU memory
+than `modernize-2026`, with the same results; see
+[Training speed and memory](./user_guides/train.md#training-speed-and-memory).
+Like `modernize-2026` it runs on Python 3.13 and 3.14, PyTorch 2.10 to
 2.15, CUDA 13, NumPy 2 and albumentations 2. The released MMEngine and MMCV
 packages do not support this stack, and MMCV publishes no wheels for it, so
-both are built from their `modernize-2026` branches. The sections further
+both are built from their `optimize-2026` branches. The sections further
 down describe the older stack and do not apply to this branch.
 
 Tested combinations (Linux, RTX 3090):
@@ -60,10 +63,10 @@ python -c "import torch; print(torch.__version__, torch.version.cuda, torch.cuda
 export TORCH_CUDA_ARCH_LIST="8.6"   # your GPU
 export MAX_JOBS=8                    # parallel compile jobs; lower it if memory runs out
 pip install -U pip setuptools wheel ninja numpy opencv-python-headless
-pip install "mmengine @ git+https://github.com/yiluzhou/mmengine.git@modernize-2026"
-FORCE_CUDA=1 pip install --no-build-isolation -v "mmcv @ git+https://github.com/yiluzhou/mmcv.git@modernize-2026"
+pip install "mmengine @ git+https://github.com/yiluzhou/mmengine.git@optimize-2026"
+FORCE_CUDA=1 pip install --no-build-isolation -v "mmcv @ git+https://github.com/yiluzhou/mmcv.git@optimize-2026"
 
-git clone -b modernize-2026 https://github.com/yiluzhou/mmpretrain.git
+git clone -b optimize-2026 https://github.com/yiluzhou/mmpretrain.git
 cd mmpretrain
 pip install --no-build-isolation -e .
 ```
@@ -82,7 +85,7 @@ With a CUDA 13 toolkit installed on the system:
 export CUDA_HOME=/usr/local/cuda-13.4   # or wherever your toolkit is
 export PATH=$CUDA_HOME/bin:$PATH
 
-git clone -b modernize-2026 https://github.com/yiluzhou/mmpretrain.git
+git clone -b optimize-2026 https://github.com/yiluzhou/mmpretrain.git
 cd mmpretrain
 uv venv --python 3.13
 source .venv/bin/activate
@@ -91,8 +94,8 @@ uv pip install torch==2.15.0 torchvision==0.29.2 --index-url https://download.py
 export TORCH_CUDA_ARCH_LIST="8.6"   # your GPU
 export MAX_JOBS=8
 uv pip install setuptools wheel ninja numpy opencv-python-headless
-uv pip install "mmengine @ git+https://github.com/yiluzhou/mmengine.git@modernize-2026"
-FORCE_CUDA=1 uv pip install --no-build-isolation -v "mmcv @ git+https://github.com/yiluzhou/mmcv.git@modernize-2026"
+uv pip install "mmengine @ git+https://github.com/yiluzhou/mmengine.git@optimize-2026"
+FORCE_CUDA=1 uv pip install --no-build-isolation -v "mmcv @ git+https://github.com/yiluzhou/mmcv.git@optimize-2026"
 uv pip install --no-build-isolation -e .
 ```
 
