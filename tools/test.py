@@ -2,6 +2,7 @@
 import argparse
 import os
 import os.path as osp
+import sys
 from copy import deepcopy
 
 import mmengine
@@ -9,6 +10,27 @@ from mmengine.config import Config, ConfigDict, DictAction
 from mmengine.evaluator import DumpResults
 from mmengine.registry import RUNNERS
 from mmengine.runner import Runner
+
+
+def use_expandable_segments():
+    """Let PyTorch's CUDA allocator grow and shrink its memory segments.
+
+    By default the allocator keeps blocks cut from fixed segments, which
+    fragments memory when tensor sizes change during training. Expandable
+    segments keep the reserved memory close to what is allocated. Values in
+    ``PYTORCH_CUDA_ALLOC_CONF`` or ``PYTORCH_ALLOC_CONF`` take precedence.
+    The setting is read when CUDA memory is first allocated, so this must
+    run before that. Expandable segments are only available on Linux. On
+    WSL2 a job that needs more memory than the GPU has then fails with an
+    out-of-memory error instead of spilling slowly into system memory;
+    ``PYTORCH_CUDA_ALLOC_CONF=expandable_segments:False`` restores the
+    default allocator.
+    """
+    names = ('PYTORCH_CUDA_ALLOC_CONF', 'PYTORCH_ALLOC_CONF',
+             'PYTORCH_HIP_ALLOC_CONF')
+    if sys.platform.startswith('linux') and not any(n in os.environ
+                                                    for n in names):
+        os.environ['PYTORCH_CUDA_ALLOC_CONF'] = 'expandable_segments:True'
 
 
 def parse_args():
@@ -157,6 +179,7 @@ def merge_args(cfg, args):
 
 
 def main():
+    use_expandable_segments()
     args = parse_args()
 
     if args.out is None and args.out_item is not None:
