@@ -13,7 +13,6 @@ from transformers.modeling_outputs import (
     BaseModelOutputWithPastAndCrossAttentions,
     BaseModelOutputWithPoolingAndCrossAttentions,
     CausalLMOutputWithCrossAttentions)
-from transformers.modeling_utils import apply_chunking_to_forward
 from transformers.models.bert.configuration_bert import BertConfig
 from transformers.utils import logging
 
@@ -21,6 +20,7 @@ from mmpretrain.registry import MODELS
 from ..blip.language_model import (BertAttention, BertIntermediate,
                                    BertOnlyMLMHead, BertOutput, BertPooler,
                                    BertPreTrainedModel)
+from ..hf_compat import apply_chunking_to_forward
 
 logger = logging.get_logger(__name__)
 

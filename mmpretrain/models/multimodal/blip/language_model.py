@@ -15,11 +15,12 @@ try:
         BaseModelOutputWithPastAndCrossAttentions,
         BaseModelOutputWithPoolingAndCrossAttentions,
         CausalLMOutputWithCrossAttentions)
-    from transformers.modeling_utils import (PreTrainedModel,
-                                             apply_chunking_to_forward,
-                                             find_pruneable_heads_and_indices,
-                                             prune_linear_layer)
+    from transformers.modeling_utils import PreTrainedModel
     from transformers.models.bert.configuration_bert import BertConfig
+
+    from ..hf_compat import (apply_chunking_to_forward,
+                             find_pruneable_heads_and_indices,
+                             prune_linear_layer)
 except:
     ACT2FN = None
     BaseModelOutputWithPastAndCrossAttentions = None

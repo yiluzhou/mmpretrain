@@ -10,13 +10,13 @@ import torch.nn.functional as F
 from mmcv.cnn.bricks import DropPath
 from mmengine.model import BaseModule
 from mmengine.utils import digit_version
+from transformers.configuration_utils import PretrainedConfig
 from transformers.modeling_outputs import (
     BaseModelOutputWithPastAndCrossAttentions, ModelOutput, Seq2SeqLMOutput)
-from transformers.modeling_utils import (GenerationConfig, GenerationMixin,
-                                         PretrainedConfig)
 
 from mmpretrain.registry import MODELS
 from ...backbones.resnet import Bottleneck, ResNet
+from ..hf_compat import GenerationConfig, GenerationMixin
 
 if digit_version(torch.__version__) >= digit_version('1.10.0'):
     torch_meshgrid = partial(torch.meshgrid, indexing='ij')
