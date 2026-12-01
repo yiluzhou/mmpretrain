@@ -230,15 +230,19 @@ def main():
         output_file = f'{tsne_work_dir}{key}.npy'
         np.save(output_file, val)
 
-    # build t-SNE model
+    # build t-SNE model; scikit-learn 1.5 renamed `n_iter` to `max_iter` and
+    # 1.7 removed `n_iter`
+    import inspect
+    iter_arg = ('max_iter' if 'max_iter' in inspect.signature(
+        TSNE.__init__).parameters else 'n_iter')
     tsne_model = TSNE(
         n_components=args.n_components,
         perplexity=args.perplexity,
         early_exaggeration=args.early_exaggeration,
         learning_rate=args.learning_rate,
-        n_iter=args.n_iter,
         n_iter_without_progress=args.n_iter_without_progress,
-        init=args.init)
+        init=args.init,
+        **{iter_arg: args.n_iter})
 
     # run and get results
     logger.info('Running t-SNE.')

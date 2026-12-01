@@ -1,5 +1,6 @@
 # Copyright (c) OpenMMLab. All rights reserved.
 import re
+import sys
 import tempfile
 from collections import OrderedDict
 from pathlib import Path
@@ -28,7 +29,7 @@ class TestImageDemo(TestCase):
 
     def test_run(self):
         command = [
-            'python',
+            sys.executable,
             'demo/image_demo.py',
             'demo/demo.JPEG',
             'mobilevit-xxsmall_3rdparty_in1k',
@@ -52,7 +53,7 @@ class TestAnalyzeLogs(TestCase):
 
     def test_run(self):
         command = [
-            'python',
+            sys.executable,
             'tools/analysis_tools/analyze_logs.py',
             'cal_train_time',
             str(self.log_file),
@@ -62,7 +63,7 @@ class TestAnalyzeLogs(TestCase):
         self.assertIn('slowest epoch 2, average time is 0.0219', out.decode())
 
         command = [
-            'python',
+            sys.executable,
             'tools/analysis_tools/analyze_logs.py',
             'plot_curve',
             str(self.log_file),
@@ -111,7 +112,7 @@ class TestAnalyzeResults(TestCase):
 
     def test_run(self):
         command = [
-            'python',
+            sys.executable,
             'tools/analysis_tools/analyze_results.py',
             str(self.config_file),
             str(self.result_file),
@@ -135,7 +136,7 @@ class TestPrintConfig(TestCase):
 
     def test_run(self):
         command = [
-            'python',
+            sys.executable,
             'tools/misc/print_config.py',
             str(self.config_file),
         ]
@@ -168,7 +169,7 @@ class TestVerifyDataset(TestCase):
 
     def test_run(self):
         command = [
-            'python',
+            sys.executable,
             'tools/misc/verify_dataset.py',
             str(self.config_file),
             '--out-path',
@@ -202,7 +203,7 @@ class TestEvalMetric(TestCase):
 
     def test_run(self):
         command = [
-            'python',
+            sys.executable,
             'tools/analysis_tools/eval_metric.py',
             str(self.result_file),
             '--metric',
@@ -242,7 +243,7 @@ class TestVisScheduler(TestCase):
 
     def test_run(self):
         command = [
-            'python',
+            sys.executable,
             'tools/visualization/vis_scheduler.py',
             str(self.config_file),
             '--dataset-size',
@@ -278,7 +279,7 @@ class TestPublishModel(TestCase):
 
     def test_run(self):
         command = [
-            'python',
+            sys.executable,
             'tools/model_converters/publish_model.py',
             str(self.ckpt_file),
             str(self.ckpt_file),
@@ -316,7 +317,7 @@ class TestVisCam(TestCase):
 
     def test_run(self):
         command = [
-            'python',
+            sys.executable,
             'tools/visualization/vis_cam.py',
             str(ASSETS_ROOT / 'color.jpg'),
             str(self.config_file),
@@ -352,7 +353,7 @@ class TestConfusionMatrix(TestCase):
 
     def test_run(self):
         command = [
-            'python',
+            sys.executable,
             'tools/analysis_tools/confusion_matrix.py',
             str(self.config_file),
             str(self.result_file),
@@ -394,7 +395,7 @@ class TestVisTsne(TestCase):
 
     def test_run(self):
         command = [
-            'python',
+            sys.executable,
             'tools/visualization/vis_tsne.py',
             str(self.config_file),
             '--work-dir',
@@ -410,7 +411,7 @@ class TestGetFlops(TestCase):
 
     def test_run(self):
         command = [
-            'python',
+            sys.executable,
             'tools/analysis_tools/get_flops.py',
             'mobilevit-xxsmall_3rdparty_in1k',
         ]

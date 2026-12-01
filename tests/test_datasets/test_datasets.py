@@ -1212,13 +1212,14 @@ class TestMultiTaskDataset(TestCase):
                 'gender': 0
             }
         })
-        self.assertDictContainsSubset(
-            {
-                'img_path': os.path.join(ASSETS_ROOT, 'a.jpg'),
-                'gt_label': {
-                    'gender': 0
-                }
-            }, data)
+        # assertDictContainsSubset was removed in Python 3.12
+        expected = {
+            'img_path': os.path.join(ASSETS_ROOT, 'a.jpg'),
+            'gt_label': {
+                'gender': 0
+            }
+        }
+        self.assertEqual({k: data[k] for k in expected}, expected)
         np.testing.assert_equal(data['gt_label']['gender'], 0)
 
         # Test missing path
