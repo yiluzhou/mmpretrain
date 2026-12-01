@@ -18,7 +18,7 @@ try:
     from transformers.modeling_utils import PreTrainedModel
     from transformers.models.bert.configuration_bert import BertConfig
 
-    from ..hf_compat import (apply_chunking_to_forward,
+    from ..hf_compat import (GenerationMixin, apply_chunking_to_forward,
                              find_pruneable_heads_and_indices,
                              prune_linear_layer)
 except:
@@ -30,6 +30,7 @@ except:
     apply_chunking_to_forward = None
     find_pruneable_heads_and_indices = None
     prune_linear_layer = None
+    GenerationMixin = object
     BertConfig = None
 
 from mmpretrain.registry import MODELS
@@ -764,7 +765,7 @@ class BertModel(BertPreTrainedModel):
 
         self.pooler = BertPooler(config) if add_pooling_layer else None
 
-        self.init_weights()
+        self.post_init()
 
     def get_input_embeddings(self):
         return self.embeddings.word_embeddings
@@ -1082,7 +1083,7 @@ class Linear(torch.nn.Linear):
 
 
 @MODELS.register_module()
-class BertLMHeadModel(BertPreTrainedModel):
+class BertLMHeadModel(BertPreTrainedModel, GenerationMixin):
 
     _keys_to_ignore_on_load_unexpected = [r'pooler']
     _keys_to_ignore_on_load_missing = [
@@ -1095,7 +1096,7 @@ class BertLMHeadModel(BertPreTrainedModel):
         self.bert = BertModel(config, add_pooling_layer=False)
         self.cls = BertOnlyMLMHead(config)
 
-        self.init_weights()
+        self.post_init()
 
     def get_output_embeddings(self):
         return self.cls.predictions.decoder

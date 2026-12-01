@@ -18,13 +18,15 @@ import torch
 import torch.nn as nn
 from transformers import PreTrainedModel
 
+from ..hf_compat import GenerationMixin
+
 DEFAULT_IMAGE_TOKEN = '<image>'
 DEFAULT_IMAGE_PATCH_TOKEN = '<im_patch>'
 DEFAULT_IM_START_TOKEN = '<im_start>'
 DEFAULT_IM_END_TOKEN = '<im_end>'
 
 
-class LlavaLlamaForCausalLM(PreTrainedModel):
+class LlavaLlamaForCausalLM(PreTrainedModel, GenerationMixin):
 
     def __init__(self,
                  vision_encoder,

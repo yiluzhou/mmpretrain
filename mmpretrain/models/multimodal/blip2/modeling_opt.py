@@ -31,6 +31,7 @@ from transformers.utils import (add_code_sample_docstrings,
                                 replace_return_docstrings)
 
 from mmpretrain.models.utils import register_hf_model
+from ..hf_compat import GenerationMixin
 
 logger = logging.get_logger(__name__)
 
@@ -865,7 +866,7 @@ class OPTModel(OPTPreTrainedModel):
 
 
 @register_hf_model()
-class OPTForCausalLM(OPTPreTrainedModel):
+class OPTForCausalLM(OPTPreTrainedModel, GenerationMixin):
     _keys_to_ignore_on_load_missing = [r'lm_head.weight']
 
     def __init__(self, config):

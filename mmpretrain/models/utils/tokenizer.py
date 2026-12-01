@@ -122,11 +122,20 @@ class FullTokenizer(BertTokenizer):
     """Runs end-to-end tokenziation."""
 
     def __init__(self, vocab_file, do_lower_case=True):
-        self.vocab = self.load_vocab(vocab_file)
+        self._full_vocab = self.load_vocab(vocab_file)
         self.inv_vocab = {v: k for k, v in self.vocab.items()}
         self.basic_tokenizer = BasicTokenizer(do_lower_case=do_lower_case)
         self.wordpiece_tokenizer = WordpieceTokenizer(
             vocab=self.vocab, unk_token='[UNK]', max_input_chars_per_word=200)
+
+    @property
+    def vocab(self):
+        """The token to index dictionary.
+
+        A property, as in Transformers 5, whose ``BertTokenizer.vocab`` cannot
+        be assigned.
+        """
+        return self._full_vocab
 
     def load_vocab(self, vocab_file):
         """Loads a vocabulary file into a dictionary."""

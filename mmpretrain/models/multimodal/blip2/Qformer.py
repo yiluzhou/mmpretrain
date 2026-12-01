@@ -20,7 +20,7 @@ from mmpretrain.registry import MODELS
 from ..blip.language_model import (BertAttention, BertIntermediate,
                                    BertOnlyMLMHead, BertOutput, BertPooler,
                                    BertPreTrainedModel)
-from ..hf_compat import apply_chunking_to_forward
+from ..hf_compat import GenerationMixin, apply_chunking_to_forward
 
 logger = logging.get_logger(__name__)
 
@@ -320,7 +320,7 @@ class BertModel(BertPreTrainedModel):
 
         self.pooler = BertPooler(config) if add_pooling_layer else None
 
-        self.init_weights()
+        self.post_init()
 
     def get_input_embeddings(self):
         return self.embeddings.word_embeddings
@@ -582,7 +582,7 @@ class BertModel(BertPreTrainedModel):
         )
 
 
-class BertLMHeadModel(BertPreTrainedModel):
+class BertLMHeadModel(BertPreTrainedModel, GenerationMixin):
 
     _keys_to_ignore_on_load_unexpected = [r'pooler']
     _keys_to_ignore_on_load_missing = [
@@ -595,7 +595,7 @@ class BertLMHeadModel(BertPreTrainedModel):
         self.bert = BertModel(config, add_pooling_layer=False)
         self.cls = BertOnlyMLMHead(config)
 
-        self.init_weights()
+        self.post_init()
 
     def get_output_embeddings(self):
         if self.cls is not None:

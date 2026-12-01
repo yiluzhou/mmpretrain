@@ -11,7 +11,7 @@ from mmengine.utils import digit_version
 
 
 def satisfy_requirement(dep):
-    pat = '(' + '|'.join(['>=', '==', '>']) + ')'
+    pat = '(' + '|'.join(['>=', '==', '<=', '>', '<']) + ')'
     parts = re.split(pat, dep, maxsplit=1)
     parts = [p.strip() for p in parts]
     package = parts[0]
@@ -68,18 +68,27 @@ def require(dep, install=None):
     return wrapper
 
 
+# The multi-modal models use Transformers 4 internals that Transformers 5
+# removed, so they are disabled (registered as placeholders) with it.
+MULTIMODAL_REQUIREMENTS = [
+    'pycocotools', 'transformers>=4.28.0', 'transformers<5.0.0'
+]
 WITH_MULTIMODAL = all(
-    satisfy_requirement(item)
-    for item in ['pycocotools', 'transformers>=4.28.0'])
+    satisfy_requirement(item) for item in MULTIMODAL_REQUIREMENTS)
 
 
 def register_multimodal_placeholder(names, registry):
-    for name in names:
+
+    def placeholder(name):
 
         def ask_install(*args, **kwargs):
             raise ImportError(
-                f'{name} requires extra multi-modal dependencies, please '
-                'install it by `pip install "mmpretrain[multimodal]"` '
-                'or `pip install -e ".[multimodal]"`.')
+                f'{name} requires extra multi-modal dependencies '
+                '(pycocotools and transformers>=4.28.0,<5), please install '
+                'them by `pip install "mmpretrain[multimodal]"` or '
+                '`pip install -e ".[multimodal]"`.')
 
-        registry.register_module(name=name, module=ask_install)
+        return ask_install
+
+    for name in names:
+        registry.register_module(name=name, module=placeholder(name))

@@ -1301,6 +1301,10 @@ class OFAEncoderDecoder(BaseModule, GenerationMixin):
             Defaults to an empty dict.
         init_cfg (dict, optional): The initialization config. Defaults to None.
     """
+
+    # The decoder keeps its own tuple cache. Without this, Transformers 4.42
+    # and later hand ``generate`` a ``DynamicCache`` it cannot use.
+    _is_stateful = True
     base_model_prefix = ''
 
     def __init__(
@@ -1323,22 +1327,28 @@ class OFAEncoderDecoder(BaseModule, GenerationMixin):
         self.encoder = OFAEncoder(embed_tokens, **encoder_cfg)
         self.decoder = OFADecoder(embed_tokens, **decoder_cfg)
 
-        self.config = PretrainedConfig(
-            vocab_size=vocab_size,
-            embedding_dim=embedding_dim,
-            padding_idx=padding_idx,
+        special_tokens = dict(
             bos_token_id=0,
             decoder_start_token_id=0,
             pad_token_id=1,
             eos_token_id=2,
             forced_eos_token_id=2,
+        )
+        self.config = PretrainedConfig(
+            vocab_size=vocab_size,
+            embedding_dim=embedding_dim,
+            padding_idx=padding_idx,
             use_cache=False,
             is_encoder_decoder=True,
+            **special_tokens,
         )
-        self.config.update(generation_cfg)
-
-        self.generation_config = GenerationConfig.from_model_config(
-            self.config)
+        # Generation settings belong in the generation config; recent
+        # Transformers releases refuse them in the model config.
+        self.generation_config = GenerationConfig(**{
+            'use_cache': False,
+            **special_tokens,
+            **generation_cfg
+        })
 
     @property
     def device(self):
@@ -1544,7 +1554,10 @@ class OFAEncoderDecoder(BaseModule, GenerationMixin):
             self,
             inputs_tensor: torch.Tensor,
             model_kwargs,
-            model_input_name: Optional[str] = None):
+            model_input_name: Optional[str] = None,
+            *args,
+            **kwargs):
+        # Transformers 4.40 and later also pass the generation config.
         # 1. get encoder
         encoder = self.get_encoder()
 
