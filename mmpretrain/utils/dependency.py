@@ -3,7 +3,10 @@ import re
 from functools import wraps
 from inspect import isfunction
 
-from importlib_metadata import PackageNotFoundError, distribution
+try:
+    from importlib.metadata import PackageNotFoundError, distribution
+except ImportError:  # Python 3.7
+    from importlib_metadata import PackageNotFoundError, distribution
 from mmengine.utils import digit_version
 
 

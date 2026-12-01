@@ -1,5 +1,5 @@
 einops
-importlib-metadata
+importlib-metadata; python_version < "3.8"
 mat4py
 matplotlib
 modelindex
