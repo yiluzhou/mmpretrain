@@ -179,7 +179,9 @@ docker run --gpus all --shm-size=8g -it \
 
 The container opens a shell in `/mmpretrain`, where you run the
 [check below](#check-the-installation) and the training tools, for example
-`python tools/train.py configs/resnet/resnet50_8xb32_in1k.py`. The image
+`python tools/train.py configs/resnet/resnet50_8xb32_in1k.py --amp --channels-last`
+(see [Training speed and memory](./user_guides/train.md#training-speed-and-memory)
+for the options). The image
 includes albumentations; add other extras with `pip install` inside the
 container.
 
