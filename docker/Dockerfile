@@ -1,26 +1,35 @@
-ARG PYTORCH="1.12.1"
-ARG CUDA="11.3"
-ARG CUDNN="8"
+ARG PYTORCH="2.15.0"
+ARG CUDA="13.4"
+ARG CUDNN="9"
 
 FROM pytorch/pytorch:${PYTORCH}-cuda${CUDA}-cudnn${CUDNN}-devel
 
-# fetch the key refer to https://forums.developer.nvidia.com/t/18-04-cuda-docker-image-is-broken/212892/9
-RUN apt-key adv --fetch-keys https://developer.download.nvidia.com/compute/cuda/repos/ubuntu1804/x86_64/3bf863cc.pub 32
-RUN apt-key adv --fetch-keys https://developer.download.nvidia.com/compute/machine-learning/repos/ubuntu1804/x86_64/7fa2af80.pub
+# GitHub account and branches that hold the modernized OpenMMLab
+# repositories: MMPretrain, and MMEngine and MMCV
+ARG FORK="https://github.com/yiluzhou"
+ARG MMPRETRAIN_BRANCH="modernize-2026"
+ARG BRANCH="modernize-2026"
 
-ENV TORCH_CUDA_ARCH_LIST="6.0 6.1 7.0+PTX"
+# GPUs to compile the mmcv operators for; CUDA 13 supports compute
+# capability 7.5 (Turing) and newer. Pass one value, e.g.
+# --build-arg TORCH_CUDA_ARCH_LIST=8.6, for a faster build.
+ARG TORCH_CUDA_ARCH_LIST="7.5 8.0 8.6 8.9 9.0 10.0 12.0+PTX"
+ENV TORCH_CUDA_ARCH_LIST="${TORCH_CUDA_ARCH_LIST}"
 ENV TORCH_NVCC_FLAGS="-Xfatbin -compress-all"
-ENV CMAKE_PREFIX_PATH="(dirname(which conda))/../"
+ENV FORCE_CUDA="1"
+ENV MAX_JOBS="8"
+# PyTorch 2.12+ images install PyTorch into the system Python 3.12, which is
+# marked externally managed; installing next to it is intended in this image
+ENV PIP_BREAK_SYSTEM_PACKAGES="1"
 
-RUN apt-get update && apt-get install -y ffmpeg libsm6 libxext6 git ninja-build libglib2.0-0 libsm6 libxrender-dev libxext6 \
+RUN apt-get update && apt-get install -y --no-install-recommends git libglib2.0-0 \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-# Install MIM
-RUN pip install openmim
-
-# Install MMPretrain
-RUN conda clean --all
-RUN git clone https://github.com/open-mmlab/mmpretrain.git
-WORKDIR ./mmpretrain
-RUN mim install --no-cache-dir -e .
+# Install MMPretrain, MMEngine and MMCV from source
+RUN git clone -b ${MMPRETRAIN_BRANCH} ${FORK}/mmpretrain.git /mmpretrain
+WORKDIR /mmpretrain
+RUN FORK=${FORK} BRANCH=${BRANCH} bash .github/workflows/scripts/install_deps.sh \
+    && pip install --no-cache-dir --no-build-isolation -e . \
+    && pip install --no-cache-dir albumentations \
+    && pip cache purge
