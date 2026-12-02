@@ -7,8 +7,8 @@ FROM pytorch/pytorch:${PYTORCH}-cuda${CUDA}-cudnn${CUDNN}-devel
 # GitHub account and branches that hold the modernized OpenMMLab
 # repositories: MMPretrain, and MMEngine and MMCV
 ARG FORK="https://github.com/yiluzhou"
-ARG MMPRETRAIN_BRANCH="modernize-2026"
-ARG BRANCH="modernize-2026"
+ARG MMPRETRAIN_BRANCH="optimize-2026"
+ARG BRANCH="optimize-2026"
 
 # GPUs to compile the mmcv operators for; CUDA 13 supports compute
 # capability 7.5 (Turing) and newer. Pass one value, e.g.

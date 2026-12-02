@@ -137,12 +137,12 @@ Check that containers see the GPU:
 docker run --rm --gpus all ubuntu nvidia-smi -L
 ```
 
-**2. Build the image.** The [Dockerfile](https://github.com/yiluzhou/mmpretrain/blob/modernize-2026/docker/Dockerfile)
+**2. Build the image.** The [Dockerfile](https://github.com/yiluzhou/mmpretrain/blob/optimize-2026/docker/Dockerfile)
 starts from the official PyTorch image (PyTorch 2.15.0, CUDA 13.4, cuDNN 9,
 Python 3.12) and builds the branches from GitHub inside it:
 
 ```shell
-git clone -b modernize-2026 https://github.com/yiluzhou/mmpretrain.git
+git clone -b optimize-2026 https://github.com/yiluzhou/mmpretrain.git
 cd mmpretrain
 docker build -t mmpretrain --build-arg TORCH_CUDA_ARCH_LIST=8.6 docker/
 ```
@@ -152,8 +152,8 @@ docker build -t mmpretrain --build-arg TORCH_CUDA_ARCH_LIST=8.6 docker/
 | `TORCH_CUDA_ARCH_LIST` | `7.5 8.0 8.6 8.9 9.0 10.0 12.0+PTX` | GPUs to compile MMCV for. One value builds much faster; the default runs on every CUDA 13 GPU.     |
 | `PYTORCH`, `CUDA`      | `2.15.0`, `13.4`                    | Base image `pytorch/pytorch:${PYTORCH}-cuda${CUDA}-cudnn9-devel`, for example `2.10.0` and `13.0`. |
 | `FORK`                 | `https://github.com/yiluzhou`       | Where the repositories are cloned from.                                                            |
-| `MMPRETRAIN_BRANCH`    | `modernize-2026`                    | Branch of MMPretrain.                                                                              |
-| `BRANCH`               | `modernize-2026`                    | Branch of MMEngine and MMCV.                                                                       |
+| `MMPRETRAIN_BRANCH`    | `optimize-2026`                     | Branch of MMPretrain.                                                                              |
+| `BRANCH`               | `optimize-2026`                     | Branch of MMEngine and MMCV.                                                                       |
 
 The image is built from the branches on GitHub, not from your local files;
 rebuild with `--no-cache` to pick up new commits.
