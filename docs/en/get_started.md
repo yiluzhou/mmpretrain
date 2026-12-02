@@ -26,6 +26,15 @@ Checked against MMPretrain 1.2.0 on Python 3.9 and PyTorch 2.0:
 - The multimodal models give the same captions, answers and boxes (with
   Transformers 4, see below).
 
+There are three ways to set it up; pick one:
+
+- [Conda](#conda): an environment managed by Conda, which can also provide
+  the CUDA toolkit.
+- [uv](#uv): a virtual environment in the MMPretrain folder, managed by
+  [uv](https://docs.astral.sh/uv/); needs a CUDA toolkit on the system.
+- [Docker](#docker): an image with everything built in; only Docker and the
+  NVIDIA driver are needed on the host.
+
 ### Before you start
 
 - **Operating system:** Linux, or Windows through WSL2. The steps were tested
@@ -35,7 +44,7 @@ Checked against MMPretrain 1.2.0 on Python 3.9 and PyTorch 2.0:
   and an NVIDIA driver for CUDA 13 (release 580 or newer). Check with
   `nvidia-smi --query-gpu=name,compute_cap --format=csv`. Under WSL2, install
   the driver on Windows only.
-- **Tools:** `git` and a C++ compiler (`sudo apt install build-essential` on
+- **Tools (Conda and uv):** `git` and a C++ compiler (`sudo apt install build-essential` on
   Ubuntu), and a CUDA 13 toolkit for compiling MMCV's CUDA operators, which
   takes 10 to 30 minutes.
 
@@ -95,6 +104,81 @@ uv pip install "mmengine @ git+https://github.com/yiluzhou/mmengine.git@moderniz
 FORCE_CUDA=1 uv pip install --no-build-isolation -v "mmcv @ git+https://github.com/yiluzhou/mmcv.git@modernize-2026"
 uv pip install --no-build-isolation -e .
 ```
+
+### Docker
+
+Only Docker and the NVIDIA driver are needed on the host; MMEngine, MMCV and
+MMPretrain are built inside the image.
+
+**1. Docker with GPU access.** Install Docker Engine
+([guide](https://docs.docker.com/engine/install/)) and the
+[NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
+On Ubuntu, including Docker Engine inside WSL2:
+
+```shell
+curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey \
+  | sudo gpg --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg
+curl -s -L https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list \
+  | sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#g' \
+  | sudo tee /etc/apt/sources.list.d/nvidia-container-toolkit.list
+sudo apt-get update
+sudo apt-get install -y nvidia-container-toolkit
+sudo nvidia-ctk runtime configure --runtime=docker
+sudo systemctl restart docker
+```
+
+Docker Desktop for Windows supports GPUs through WSL2 without the toolkit.
+Check that containers see the GPU:
+
+```shell
+docker run --rm --gpus all ubuntu nvidia-smi -L
+```
+
+**2. Build the image.** The [Dockerfile](https://github.com/yiluzhou/mmpretrain/blob/modernize-2026/docker/Dockerfile)
+starts from the official PyTorch image (PyTorch 2.15.0, CUDA 13.4, cuDNN 9,
+Python 3.12) and builds the branches from GitHub inside it:
+
+```shell
+git clone -b modernize-2026 https://github.com/yiluzhou/mmpretrain.git
+cd mmpretrain
+docker build -t mmpretrain --build-arg TORCH_CUDA_ARCH_LIST=8.6 docker/
+```
+
+| Build argument         | Default                             | Meaning                                                                                            |
+| ---------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `TORCH_CUDA_ARCH_LIST` | `7.5 8.0 8.6 8.9 9.0 10.0 12.0+PTX` | GPUs to compile MMCV for. One value builds much faster; the default runs on every CUDA 13 GPU.     |
+| `PYTORCH`, `CUDA`      | `2.15.0`, `13.4`                    | Base image `pytorch/pytorch:${PYTORCH}-cuda${CUDA}-cudnn9-devel`, for example `2.10.0` and `13.0`. |
+| `FORK`                 | `https://github.com/yiluzhou`       | Where the repositories are cloned from.                                                            |
+| `MMPRETRAIN_BRANCH`    | `modernize-2026`                    | Branch of MMPretrain.                                                                              |
+| `BRANCH`               | `modernize-2026`                    | Branch of MMEngine and MMCV.                                                                       |
+
+The image is built from the branches on GitHub, not from your local files;
+rebuild with `--no-cache` to pick up new commits.
+
+**3. Run a container** with the GPU, your data and a folder for results:
+
+```shell
+docker run --gpus all --shm-size=8g -it \
+    -v /path/to/datasets:/mmpretrain/data \
+    -v $PWD/work_dirs:/mmpretrain/work_dirs \
+    -v $HOME/.cache/torch:/root/.cache/torch \
+    mmpretrain
+```
+
+- Your datasets appear under `data/` in the MMPretrain folder, where the
+  configs look for them (for example `data/imagenet`), or point a config's
+  `data_root` at `data/<your folder>`.
+- `work_dirs` receives checkpoints and logs. Files written from the
+  container belong to `root`; `sudo chown -R $USER work_dirs` takes them over.
+- `--shm-size=8g` gives the data loader workers enough shared memory;
+  without it, training with several workers can fail with a bus error.
+- The `.cache/torch` mount keeps downloaded checkpoints between containers.
+
+The container opens a shell in `/mmpretrain`, where you run the
+[check below](#check-the-installation) and the training tools, for example
+`python tools/train.py configs/resnet/resnet50_8xb32_in1k.py`. The image
+includes albumentations; add other extras with `pip install` inside the
+container.
 
 ### Optional extras
 
