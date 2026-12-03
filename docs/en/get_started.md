@@ -77,7 +77,7 @@ FORCE_CUDA=1 pip install --no-build-isolation -v "mmcv @ git+https://github.com/
 
 git clone -b optimize-2026 https://github.com/yiluzhou/mmpretrain.git
 cd mmpretrain
-pip install --no-build-isolation -e .
+pip install --no-build-isolation -e . --config-settings editable_mode=compat
 ```
 
 The PyTorch check should print `2.15.0+cu134 13.4 True`. To use a CUDA
@@ -105,7 +105,7 @@ export MAX_JOBS=8
 uv pip install setuptools wheel ninja numpy opencv-python-headless
 uv pip install "mmengine @ git+https://github.com/yiluzhou/mmengine.git@optimize-2026"
 FORCE_CUDA=1 uv pip install --no-build-isolation -v "mmcv @ git+https://github.com/yiluzhou/mmcv.git@optimize-2026"
-uv pip install --no-build-isolation -e .
+uv pip install --no-build-isolation -e . --config-settings editable_mode=compat
 ```
 
 ### Docker
@@ -210,6 +210,118 @@ python demo/image_demo.py demo/demo.JPEG resnet18_8xb32_in1k --device cuda
 prints the predicted class of the demo image (`water snake`). Then train a
 classifier on your own images as described in
 [Train and test](./user_guides/train.md).
+
+### Edit MMPretrain and train from your own folder
+
+The Conda and uv steps install MMPretrain in editable mode (`-e`): Python
+loads MMPretrain from the cloned folder, so changes to its code (a new data
+augmentation, a model, a loss) take effect the next time you start
+training, without reinstalling. Only MMPretrain needs to be installed this
+way; MMEngine and MMCV stay as installed above. A typical layout keeps the
+clone in your project folder:
+
+```text
+my_project/
+├── mmpretrain/        # your clone of MMPretrain, edited as you like
+├── my_config.py       # your configs
+└── data/              # your datasets (or a link to them)
+```
+
+**1. Install the clone in editable mode.** For a clone in another place
+than the steps above, activate the environment and install it from there:
+
+```shell
+cd my_project
+git clone -b optimize-2026 https://github.com/yiluzhou/mmpretrain.git
+pip install --no-build-isolation -e mmpretrain --config-settings editable_mode=compat
+# in a uv environment:
+# uv pip install --no-build-isolation -e mmpretrain --config-settings editable_mode=compat
+```
+
+This replaces any MMPretrain installed in the environment before, editable
+or not (also one installed as a dependency of MMPose). An environment holds
+one MMPretrain: to work on two clones at the same time, use one environment
+for each. Check which copy Python loads:
+
+```shell
+python -c "import mmpretrain; print(mmpretrain.__file__)"
+# /home/me/my_project/mmpretrain/mmpretrain/__init__.py
+```
+
+`--config-settings editable_mode=compat` puts the clone's folder on Python's
+path. Without it, the editable install still works, except when Python runs
+in the folder that contains the clone (`my_project` above): there the
+`mmpretrain` folder of the clone hides the installed package, and
+`mmpretrain.__file__` prints `None`.
+
+**2. Change the code.** Edits to existing files take effect directly. A new
+module has to be imported somewhere so that its classes are registered,
+usually in the `__init__.py` of its folder. For example, a new transform in
+`mmpretrain/mmpretrain/datasets/transforms/my_transforms.py`:
+
+```python
+from mmcv.transforms import BaseTransform
+
+from mmpretrain.registry import TRANSFORMS
+
+
+@TRANSFORMS.register_module()
+class MyTransform(BaseTransform):
+
+    def transform(self, results):
+        ...
+        return results
+```
+
+and in `mmpretrain/mmpretrain/datasets/transforms/__init__.py`, add
+`from .my_transforms import MyTransform` and `'MyTransform'` to `__all__`.
+Configs can then use `dict(type='MyTransform')`. Without the import,
+training fails with a `KeyError` saying that `MyTransform` is not in the
+transform registry.
+
+**3. Train.** Run the clone's tools from your folder:
+
+```shell
+cd my_project
+python mmpretrain/tools/train.py my_config.py
+# or with the full path, from any folder:
+python /home/me/my_project/mmpretrain/tools/train.py my_config.py
+```
+
+- `_base_` paths in a config are relative to the config file, so
+  `my_project/my_config.py` can start from a config of the clone:
+  `_base_ = ['mmpretrain/configs/resnet/resnet50_8xb32_in1k.py']`.
+- Relative dataset paths such as `data_root='data/imagenet'`, and the
+  default output folder `work_dirs/<config name>`, are relative to the
+  folder you run the command in (`my_project` above), not to the clone.
+- Running `python /path/to/mmpretrain/tools/train.py` does not by itself
+  make Python use that clone: Python loads the MMPretrain that is installed
+  in the environment. If MMPretrain was installed without `-e` (for example
+  from a `git+https://` URL, as the MMPose instructions do), your changes
+  are ignored until you install the clone as in step 1.
+
+Reinstall (step 1 again) only after moving or renaming the clone's folder
+or changing `setup.py` or the `requirements/` files; `git pull` and
+switching branches need no reinstall.
+
+**Docker.** The image installs MMPretrain in editable mode from
+`/mmpretrain`. Mount your clone over it, and the container uses your code:
+
+```shell
+docker run --gpus all --shm-size=8g -it \
+    -v /path/to/my_project/mmpretrain:/mmpretrain \
+    -v /path/to/datasets:/mmpretrain/data \
+    -v /path/to/my_project:/project \
+    mmpretrain
+# inside the container
+python tools/train.py /project/my_config.py --work-dir /project/work_dirs/my_config
+```
+
+Training works with that alone. Model names (such as `resnet18_8xb32_in1k`
+in `get_model` or `demo/image_demo.py`) also need the links that the
+install creates in the clone; run
+`pip install --no-deps --no-build-isolation -e .` once in the container to
+make them. The links then belong to `root` on the host.
 
 # Prerequisites
 
