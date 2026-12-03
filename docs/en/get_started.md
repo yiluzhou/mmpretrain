@@ -77,7 +77,7 @@ FORCE_CUDA=1 pip install --no-build-isolation -v "mmcv @ git+https://github.com/
 
 git clone -b optimize-2026 https://github.com/yiluzhou/mmpretrain.git
 cd mmpretrain
-pip install --no-build-isolation -e . --config-settings editable_mode=compat
+pip install --no-build-isolation -e .
 ```
 
 The PyTorch check should print `2.15.0+cu134 13.4 True`. To use a CUDA
@@ -105,7 +105,7 @@ export MAX_JOBS=8
 uv pip install setuptools wheel ninja numpy opencv-python-headless
 uv pip install "mmengine @ git+https://github.com/yiluzhou/mmengine.git@optimize-2026"
 FORCE_CUDA=1 uv pip install --no-build-isolation -v "mmcv @ git+https://github.com/yiluzhou/mmcv.git@optimize-2026"
-uv pip install --no-build-isolation -e . --config-settings editable_mode=compat
+uv pip install --no-build-isolation -e .
 ```
 
 ### Docker
@@ -233,9 +233,9 @@ than the steps above, activate the environment and install it from there:
 ```shell
 cd my_project
 git clone -b optimize-2026 https://github.com/yiluzhou/mmpretrain.git
-pip install --no-build-isolation -e mmpretrain --config-settings editable_mode=compat
+pip install --no-build-isolation -e mmpretrain
 # in a uv environment:
-# uv pip install --no-build-isolation -e mmpretrain --config-settings editable_mode=compat
+# uv pip install --no-build-isolation -e mmpretrain
 ```
 
 This replaces any MMPretrain installed in the environment before, editable
@@ -244,15 +244,21 @@ one MMPretrain: to work on two clones at the same time, use one environment
 for each. Check which copy Python loads:
 
 ```shell
+cd ~   # any folder except my_project, see below
 python -c "import mmpretrain; print(mmpretrain.__file__)"
 # /home/me/my_project/mmpretrain/mmpretrain/__init__.py
 ```
 
-`--config-settings editable_mode=compat` puts the clone's folder on Python's
-path. Without it, the editable install still works, except when Python runs
-in the folder that contains the clone (`my_project` above): there the
-`mmpretrain` folder of the clone hides the installed package, and
-`mmpretrain.__file__` prints `None`.
+Import MMPretrain in Python started outside `my_project`, the folder that
+directly contains the clone. Started in `my_project` (`python -c ...`, the
+interactive prompt, or a script saved in `my_project`), Python takes the
+clone's top-level `mmpretrain` folder for the package: `mmpretrain.__file__`
+prints `None` and MMPretrain does not work. The tools are not affected:
+`python mmpretrain/tools/train.py` works from `my_project`, because Python looks
+for packages in the script's folder, not in the current one. To also run
+your own scripts in `my_project`, install the clone with
+`pip install --no-build-isolation -e mmpretrain --config-settings editable_mode=compat`
+instead, which puts the clone's folder on Python's path.
 
 **2. Change the code.** Edits to existing files take effect directly. A new
 module has to be imported somewhere so that its classes are registered,
