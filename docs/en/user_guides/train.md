@@ -330,7 +330,8 @@ python tools/train.py ${CONFIG_FILE} --cfg-options randomness.seed=0 \
 
 With these settings a resumed run ends with exactly the same weights as an
 uninterrupted one, for models without dropout, drop path, Mixup or CutMix
-(tested with ResNet-50, with and without `--amp`).
+(tested with ResNet-50, with and without `--amp`, and with
+`--amp --channels-last` and `--amp --amp-dtype bfloat16`).
 
 ### Resume with a config file
 
