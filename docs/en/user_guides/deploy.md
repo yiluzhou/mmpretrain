@@ -24,7 +24,20 @@ not the self-supervised and multimodal models.
 
 Install MMDeploy into the environment where MMPretrain is installed (see
 [Get Started](../get_started.md)), so that it uses your MMPretrain, also an
-editable clone. With that environment active:
+editable clone. Building MMDeploy's custom operators needs a C++ compiler,
+CMake, Ninja, `wget`, `unzip` and `zstd`, and its SDK also the OpenCV C++
+library. On Ubuntu:
+
+```shell
+sudo apt install build-essential cmake ninja-build wget unzip zstd libopencv-dev
+```
+
+Without root rights, `pip install cmake ninja` and
+`conda install -c conda-forge --override-channels zstd` give the tools.
+Conda's OpenCV (`libopencv`) may not install into an environment created as
+in the installation guide; then build without the SDK (the Python API and
+the scripts below work without it), or set up MMDeploy in its own
+environment as described below. With the environment active:
 
 ```shell
 # ONNX Runtime and TensorRT for Python, and the FP16/INT8 converters
