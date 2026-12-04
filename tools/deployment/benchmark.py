@@ -27,7 +27,6 @@ import json
 import os.path as osp
 import platform
 import statistics
-import subprocess
 import sys
 import time
 from copy import deepcopy
@@ -161,7 +160,6 @@ def format_comparison(c):
     return f'{c["top1_agree"]:.1f} % / {c["max_score_diff"]:.1e}'
 
 
-SDK_CLASS = 'Classifier'
 COMPARISON_HEADER = 'Same top-1 as PyTorch FP32 / max score difference'
 
 
@@ -172,19 +170,6 @@ def sdk_model(work_dir, device, cfg):
 
 
 # ------------------------------------------------------------ main logic
-
-
-def sdk_supported(folder, device):
-    """Whether the SDK runs the model.
-
-    Tried in a child process, because the SDK aborts the process for models it
-    does not support.
-    """
-    code = ('import numpy as np; import mmdeploy_runtime as rt; '
-            f'm = getattr(rt, {SDK_CLASS!r})({folder!r}, '
-            f'{device.split(":")[0]!r}, 0); '
-            'm(np.zeros((256, 256, 3), np.uint8))')
-    return subprocess.run([sys.executable, '-c', code]).returncode == 0
 
 
 def load_images(path, num):
@@ -279,12 +264,9 @@ def main():
             network_ms=round(net, 3),
             e2e_ms=round(e2e, 3),
             outputs=outs)
-        if sdk is not None and not sdk_supported(sdk, device):
-            row['sdk_error'] = 'the SDK cannot load this model'
-            print(f'{name}: the MMDeploy SDK cannot load this model (see the '
-                  'error above); SDK skipped')
-        elif sdk is not None:
+        if sdk is not None:
             try:
+                # the SDK raises RuntimeError for models it cannot run
                 det = sdk_model(sdk, device, model_cfg)
                 row['sdk_outputs'] = [
                     summarize_sdk(det(img)) for img in images
@@ -295,6 +277,8 @@ def main():
                               False), 3)
             except Exception as e:  # noqa: BLE001
                 row['sdk_error'] = repr(e)[:200]
+                print(f'{name}: the MMDeploy SDK cannot run this model '
+                      f'({e!r:.200}); SDK skipped')
         rows.append(row)
         print(
             f'{name:28s} network {net:8.3f} ms   end-to-end {e2e:8.3f} ms' +
