@@ -189,6 +189,15 @@ python $MMDEPLOY_DIR/tools/test.py work_dirs/deploy/resnet50/trt-fp16/deploy_cfg
     --model work_dirs/deploy/resnet50/trt-fp16/end2end.engine --device cuda
 ```
 
+and the same model through the SDK, with MMDeploy's SDK deploy config and
+the folder of the converted model:
+
+```shell
+python $MMDEPLOY_DIR/tools/test.py $MMDEPLOY_DIR/configs/mmpretrain/classification_sdk_dynamic.py \
+    configs/resnet/resnet50_8xb32_in1k.py \
+    --model work_dirs/deploy/resnet50/trt-fp16 --device cuda
+```
+
 MMDeploy measured the accuracy of each backend and precision for several
 classifiers in its
 [accuracy tables](https://github.com/yiluzhou/mmdeploy/blob/modernize-2026/docs/en/get_started.md#which-precision-to-use):
@@ -242,10 +251,10 @@ Network on the GPU, ms per image (ORT CUDA: ONNX Runtime with the CUDA execution
 | --------------- | ------------ | ----------- | ------------- | ------------- | ------------- | ------------- |
 | ResNet-50       | 7.52         | 9.51        | 2.59          | 1.90          | 0.86          | 0.92          |
 | MobileNetV3-L   | 8.56         | 11.44       | 2.85          | 1.21          | 1.11          |               |
-| EfficientNet-B0 | 12.54        | 16.92       | 3.68          | 1.82          | 1.54          |               |
+| EfficientNet-B0 | 12.18        | 16.29       | 3.65          | 1.89          | 1.53          |               |
 | ConvNeXt-T      | 6.65         | 10.89       | 4.38          | 1.83          | 1.61          |               |
 | Swin-T          | 16.39        | 20.75       | 7.05          | 1.98          | 1.43          |               |
-| DeiT-S          | 7.09         | 10.17       | 3.61          | 1.86          | 1.19          |               |
+| DeiT-S          | 7.15         | 10.36       | 6.33          | 2.00          | 1.18          |               |
 
 Network on the CPU, ms per image:
 
@@ -253,10 +262,10 @@ Network on the CPU, ms per image:
 | --------------- | ------------ | -------- | -------- | --------------- | ---------------- |
 | ResNet-50       | 33.81        | 16.66    | 17.69    | 10.51           | 17.42            |
 | MobileNetV3-L   | 11.92        | 2.60     | 2.58     |                 | 2.25             |
-| EfficientNet-B0 | 20.59        | 8.27     | 9.01     |                 | 8.04             |
+| EfficientNet-B0 | 19.98        | 8.27     | 8.79     |                 | 7.79             |
 | ConvNeXt-T      | 37.09        | 24.69    | 30.52    |                 | 20.55            |
 | Swin-T          | 45.12        | 33.73    | 37.22    |                 | 27.74            |
-| DeiT-S          | 31.62        | 22.58    | 25.70    |                 | 18.20            |
+| DeiT-S          | 30.55        | 21.88    | 25.80    |                 | 17.52            |
 
 End to end, ms per image (an empty cell: the SDK cannot run the model):
 
@@ -264,10 +273,10 @@ End to end, ms per image (an empty cell: the SDK cannot run the model):
 | --------------- | ------------------ | ------------------------- | ------------------ | ------------------ | -------------------------- | ------------------- |
 | ResNet-50       | 9.12               | 2.35                      | 0.98               | 31.69              | 19.10                      | 17.55               |
 | MobileNetV3-L   | 11.59              | 3.80                      | 1.23               | 13.96              | 6.00                       | 3.26                |
-| EfficientNet-B0 | 14.18              | 3.14                      |                    | 22.23              | 10.80                      |                     |
+| EfficientNet-B0 | 14.22              | 3.24                      | 2.19               | 21.69              | 10.77                      | 9.28                |
 | ConvNeXt-T      | 9.66               | 5.26                      | 1.83               | 37.34              | 29.37                      | 27.15               |
 | Swin-T          | 20.01              | 4.89                      | 1.72               | 45.37              | 36.06                      | 34.59               |
-| DeiT-S          | 10.48              | 4.45                      |                    | 30.00              | 26.75                      |                     |
+| DeiT-S          | 10.28              | 4.32                      | 1.25               | 27.40              | 25.96                      | 24.76               |
 
 <!-- benchmark tables end -->
 
@@ -277,8 +286,9 @@ What the numbers show:
   PyTorch FP32** (ResNet-50 0.9 instead of 7.5 ms). At batch 1, PyTorch
   spends most of its time launching GPU kernels from Python, not computing;
   this is also why automatic mixed precision (AMP) is slower than FP32 here.
-  ONNX Runtime with the CUDA execution provider is 1.5 to 3.5 times faster
-  than PyTorch. TensorRT INT8 is no faster than FP16 for ResNet-50 on this
+  ONNX Runtime with the CUDA execution provider is 1.1 to 3.5 times faster
+  than PyTorch (its time for DeiT-S was 3.6 ms in one session and 6.3 ms in
+  another, on the same model file). TensorRT INT8 is no faster than FP16 for ResNet-50 on this
   GPU and changes 6 % of its predictions.
 - **End to end, the SDK is faster than the Python API**, whose image
   pre-processing in Python takes 1.5 to 3.5 ms per image: with TensorRT FP16,
@@ -295,24 +305,27 @@ What the numbers show:
   and MobileNet (MMDeploy's tables).
 - **FP32 backends predict the same classes as PyTorch**, with scores within
   0.003; FP16 within 0.02.
-- **The SDK's results differ slightly from the Python API's**, because its
-  C++ pre-processing resizes images with OpenCV, not with the resize of the
-  config (Pillow for MobileNetV3-L). Top-1 on Imagenette (TensorRT FP16):
-  ResNet-50 86.06 % (Python API 86.11 %), MobileNetV3-L 89.55 % (88.15 %).
-  The SDK does not run EfficientNet (`EfficientNetCenterCrop` is not
-  implemented in C++) and ViT/DeiT (`VisionTransformerClsHead`); use the
-  Python API for them.
+- **The SDK is as accurate as the Python API, except where the config
+  resizes with Pillow**: the SDK's C++ pre-processing resizes with OpenCV
+  and has no Pillow resize. Top-1 on Imagenette (TensorRT FP16, MMDeploy's
+  `tools/test.py`), SDK and Python API: ResNet-50 86.06 and 86.04 %,
+  EfficientNet-B0 85.76 and 85.76 %, and with Pillow resize in the config,
+  MobileNetV3-L 89.53 and 88.23 %, DeiT-S 87.11 and 87.54 %. Its class
+  scores are not those of PyTorch (0.06 to 0.14 apart on the images above,
+  up to 0.3 with Pillow resize), because its pre-processing does not give
+  exactly the same pixels. For models that resize with Pillow, check the
+  SDK's accuracy on your data.
 
 ## Which backend to use
 
-| Your situation                              | Use                                                                                                         |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| NVIDIA GPU, lowest latency                  | TensorRT FP16 (`trt-fp16`) with the SDK (C++ or Python); for ViT/DeiT and EfficientNet, with the Python API |
-| Predictions must match PyTorch              | `ort-fp32` or `trt-fp32` with the Python API                                                                |
-| CPU, CNNs such as ResNet                    | `ort-int8` (static) after checking accuracy on your data, else `ort-fp32`                                   |
-| CPU, transformers and ConvNeXt (Swin, DeiT) | `ort-int8dyn`                                                                                               |
-| CPU, MobileNet and EfficientNet             | `ort-fp32`                                                                                                  |
-| Smaller model files                         | `ort-fp16` (half the size, the accuracy of FP32)                                                            |
+| Your situation                              | Use                                                                       |
+| ------------------------------------------- | ------------------------------------------------------------------------- |
+| NVIDIA GPU, lowest latency                  | TensorRT FP16 (`trt-fp16`) with the SDK (C++ or Python)                   |
+| Predictions must match PyTorch              | `ort-fp32` or `trt-fp32` with the Python API                              |
+| CPU, CNNs such as ResNet                    | `ort-int8` (static) after checking accuracy on your data, else `ort-fp32` |
+| CPU, transformers and ConvNeXt (Swin, DeiT) | `ort-int8dyn`                                                             |
+| CPU, MobileNet and EfficientNet             | `ort-fp32`                                                                |
+| Smaller model files                         | `ort-fp16` (half the size, the accuracy of FP32)                          |
 
 Convert TensorRT engines on the machine that runs them, and check the
 accuracy of the converted model on your validation data with MMDeploy's
