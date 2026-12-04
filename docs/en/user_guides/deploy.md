@@ -1,12 +1,14 @@
-# Deploy models with MMDeploy (modernize-2026 branch)
+# Deploy models with MMDeploy (optimize-2026 branch)
 
 This page shows how to convert MMPretrain classifiers to ONNX Runtime and
-TensorRT with [MMDeploy](https://github.com/yiluzhou/mmdeploy/tree/modernize-2026),
+TensorRT with [MMDeploy](https://github.com/yiluzhou/mmdeploy/tree/optimize-2026),
 run them, and compare their speed and predictions with the PyTorch model.
-On this branch use the `modernize-2026` branch of MMDeploy, which runs on
+On this branch use the `optimize-2026` branch of MMDeploy, which runs on
 the same stack (Python 3.13+, PyTorch 2.10+, CUDA 13) with ONNX Runtime 1.32
 (on the CPU and with the CUDA execution provider) and TensorRT 11.5, in FP32,
-FP16 and INT8. The released MMDeploy 1.3.1 does not run on this stack.
+FP16 and INT8. The released MMDeploy 1.3.1 does not run on this stack. Its `optimize-2026` branch adds opt-in CUDA graphs, which make
+TensorRT and ONNX Runtime on the GPU faster at batch 1 (see
+[Faster inference](https://github.com/yiluzhou/mmdeploy/blob/optimize-2026/docs/en/02-how-to-run/faster_inference.md)).
 
 MMPretrain has two scripts for it in `tools/deployment/`:
 
@@ -17,14 +19,27 @@ MMPretrain has two scripts for it in `tools/deployment/`:
 
 MMDeploy supports the image classifiers of MMPretrain (`ImageClassifier`
 with the usual backbones, necks and heads; MMDeploy's
-[list](https://github.com/yiluzhou/mmdeploy/blob/modernize-2026/docs/en/04-supported-codebases/mmpretrain.md)),
+[list](https://github.com/yiluzhou/mmdeploy/blob/optimize-2026/docs/en/04-supported-codebases/mmpretrain.md)),
 not the self-supervised and multimodal models.
 
 ## Install MMDeploy
 
 Install MMDeploy into the environment where MMPretrain is installed (see
 [Get Started](../get_started.md)), so that it uses your MMPretrain, also an
-editable clone. With that environment active:
+editable clone. Building MMDeploy's custom operators needs a C++ compiler,
+CMake, Ninja, `wget`, `unzip` and `zstd`, and its SDK also the OpenCV C++
+library. On Ubuntu:
+
+```shell
+sudo apt install build-essential cmake ninja-build wget unzip zstd libopencv-dev
+```
+
+Without root rights, `pip install cmake ninja` and
+`conda install -c conda-forge --override-channels zstd` give the tools.
+Conda's OpenCV (`libopencv`) may not install into an environment created as
+in the installation guide; then build without the SDK (the Python API and
+the scripts below work without it), or set up MMDeploy in its own
+environment as described below. With the environment active:
 
 ```shell
 # ONNX Runtime and TensorRT for Python, and the FP16/INT8 converters
@@ -32,15 +47,15 @@ pip install onnx==1.23.2 onnxruntime-gpu==1.32.0 onnxconverter-common==1.16.0 \
     tensorrt-cu13==11.5.0.63 h5py
 # CPU only, instead: pip install onnx==1.23.2 onnxruntime==1.32.0 onnxconverter-common==1.16.0 h5py
 
-git clone -b modernize-2026 --recursive https://github.com/yiluzhou/mmdeploy.git
+git clone -b optimize-2026 --recursive https://github.com/yiluzhou/mmdeploy.git
 cd mmdeploy
 ```
 
 Then build MMDeploy's custom operators, and the SDK if you want it, and
 install the Python package, as described in MMDeploy's
-[Build the custom operators and the SDK](https://github.com/yiluzhou/mmdeploy/blob/modernize-2026/docs/en/get_started.md#build-the-custom-operators-and-the-sdk)
+[Build the custom operators and the SDK](https://github.com/yiluzhou/mmdeploy/blob/optimize-2026/docs/en/get_started.md#build-the-custom-operators-and-the-sdk)
 (on a CPU-only machine:
-[CPU only](https://github.com/yiluzhou/mmdeploy/blob/modernize-2026/docs/en/get_started.md#cpu-only),
+[CPU only](https://github.com/yiluzhou/mmdeploy/blob/optimize-2026/docs/en/get_started.md#cpu-only),
 from `get_backend_sdks.sh` on). In short, on a GPU machine:
 
 ```shell
@@ -64,7 +79,7 @@ export MMDEPLOY_DIR=$PWD                              # for MMPretrain's scripts
 `86` is the compute capability of an RTX 30 series GPU; use your GPU's
 (`nvidia-smi --query-gpu=compute_cap --format=csv`). MMDeploy's own
 installation (Conda, uv or Docker) also works: it installs MMPretrain from
-this branch; to use your MMPretrain clone in it, run
+the `modernize-2026` branch; to use your MMPretrain clone in it, run
 `pip install --no-build-isolation -e /path/to/mmpretrain` afterwards.
 
 Check it from the MMPretrain folder:
@@ -130,7 +145,7 @@ Each target gets a folder in `--work-dir` with the backend model
   top-1 on Imagenette val, FP32 86.1 %).
 
 - `--deploy-cfg` uses one of your own deploy configs instead (with one
-  target); see MMDeploy's [configs/mmpretrain](https://github.com/yiluzhou/mmdeploy/tree/modernize-2026/configs/mmpretrain).
+  target); see MMDeploy's [configs/mmpretrain](https://github.com/yiluzhou/mmdeploy/tree/optimize-2026/configs/mmpretrain).
 
 The script runs MMDeploy's `tools/deploy.py`; the command it ran is at the
 top of the conversion log.
@@ -151,6 +166,11 @@ result = inference_model(
     device='cuda')
 print(result[0].pred_label, result[0].pred_score.max())   # a DataSample
 ```
+
+To run with CUDA graphs, add `backend_config = dict(cuda_graph=True)`
+to the deploy config (in `deploy_cfg.py`, or a config that has it as
+`_base_`); they apply to the Python API (`inference_model`, `tools/test.py`),
+not to the SDK.
 
 With the SDK, without PyTorch at run time (C, C++, C# and Java have the
 same API):
@@ -178,7 +198,7 @@ python $MMDEPLOY_DIR/tools/test.py work_dirs/deploy/resnet50/trt-fp16/deploy_cfg
 
 MMDeploy measured the accuracy of each backend and precision for several
 classifiers in its
-[accuracy tables](https://github.com/yiluzhou/mmdeploy/blob/modernize-2026/docs/en/get_started.md#which-precision-to-use):
+[accuracy tables](https://github.com/yiluzhou/mmdeploy/blob/optimize-2026/docs/en/get_started.md#which-precision-to-use):
 FP32 and FP16 give the accuracy of PyTorch within 0.1 points.
 
 ## Compare speed and predictions with PyTorch
@@ -217,6 +237,8 @@ provider on the GPU) on the same images, and prints a table such as:
 
 With `--device cpu`, it compares PyTorch on the CPU with the ONNX Runtime
 models on the CPU. `--out results.json` saves the numbers.
+`--cuda-graph` also times the GPU backends with CUDA graphs
+(`backend_config.cuda_graph=True`).
 
 Measured with this script on an RTX 3090 and an i9-10850K (10 cores, AVX2),
 batch 1, 50 Imagenette validation images; times in ms:
@@ -227,34 +249,45 @@ Network on the GPU, ms per image (ORT CUDA: ONNX Runtime with the CUDA execution
 
 | Model           | PyTorch FP32 | PyTorch AMP | ORT CUDA FP32 | TensorRT FP32 | TensorRT FP16 | TensorRT INT8 |
 | --------------- | ------------ | ----------- | ------------- | ------------- | ------------- | ------------- |
-| ResNet-50       | 7.52         | 9.51        | 2.59          | 1.90          | 0.86          | 0.92          |
-| MobileNetV3-L   | 8.56         | 11.44       | 2.85          | 1.21          | 1.11          |               |
-| EfficientNet-B0 | 12.54        | 16.92       | 3.68          | 1.82          | 1.54          |               |
-| ConvNeXt-T      | 6.65         | 10.89       | 4.38          | 1.83          | 1.61          |               |
-| Swin-T          | 16.39        | 20.75       | 7.05          | 1.98          | 1.43          |               |
-| DeiT-S          | 7.09         | 10.17       | 3.61          | 1.86          | 1.19          |               |
+| ResNet-50       | 7.38         | 9.88        | 2.61          | 1.72          | 0.85          | 0.96          |
+| MobileNetV3-L   | 8.35         | 11.87       | 2.88          | 1.21          | 1.16          |               |
+| EfficientNet-B0 | 11.21        | 14.99       | 3.64          | 1.90          | 1.52          |               |
+| ConvNeXt-T      | 6.36         | 10.47       | 3.90          | 1.79          | 1.69          |               |
+| Swin-T          | 16.55        | 21.14       | 11.02         | 2.08          | 1.50          |               |
+| DeiT-S          | 7.23         | 10.09       | 6.26          | 1.91          | 1.16          |               |
 
 Network on the CPU, ms per image:
 
 | Model           | PyTorch FP32 | ORT FP32 | ORT FP16 | ORT INT8 static | ORT INT8 dynamic |
 | --------------- | ------------ | -------- | -------- | --------------- | ---------------- |
-| ResNet-50       | 33.81        | 16.66    | 17.69    | 10.51           | 17.42            |
-| MobileNetV3-L   | 11.92        | 2.60     | 2.58     |                 | 2.25             |
-| EfficientNet-B0 | 20.59        | 8.27     | 9.01     |                 | 8.04             |
-| ConvNeXt-T      | 37.09        | 24.69    | 30.52    |                 | 20.55            |
-| Swin-T          | 45.12        | 33.73    | 37.22    |                 | 27.74            |
-| DeiT-S          | 31.62        | 22.58    | 25.70    |                 | 18.20            |
+| ResNet-50       | 35.23        | 17.52    | 17.84    | 10.28           | 17.32            |
+| MobileNetV3-L   | 11.73        | 2.58     | 3.13     |                 | 2.39             |
+| EfficientNet-B0 | 19.72        | 8.86     | 8.86     |                 | 7.95             |
+| ConvNeXt-T      | 37.12        | 25.08    | 30.54    |                 | 20.14            |
+| Swin-T          | 45.23        | 34.94    | 36.88    |                 | 27.84            |
+| DeiT-S          | 31.00        | 22.55    | 25.56    |                 | 17.89            |
 
 End to end, ms per image (an empty cell: the SDK cannot run the model):
 
 | Model           | PyTorch FP32 (GPU) | TensorRT FP16, Python API | TensorRT FP16, SDK | PyTorch FP32 (CPU) | ORT FP32 (CPU), Python API | ORT FP32 (CPU), SDK |
 | --------------- | ------------------ | ------------------------- | ------------------ | ------------------ | -------------------------- | ------------------- |
-| ResNet-50       | 9.12               | 2.35                      | 0.98               | 31.69              | 19.10                      | 17.55               |
-| MobileNetV3-L   | 11.59              | 3.80                      | 1.23               | 13.96              | 6.00                       | 3.26                |
-| EfficientNet-B0 | 14.18              | 3.14                      |                    | 22.23              | 10.80                      |                     |
-| ConvNeXt-T      | 9.66               | 5.26                      | 1.83               | 37.34              | 29.37                      | 27.15               |
-| Swin-T          | 20.01              | 4.89                      | 1.72               | 45.37              | 36.06                      | 34.59               |
-| DeiT-S          | 10.48              | 4.45                      |                    | 30.00              | 26.75                      |                     |
+| ResNet-50       | 8.99               | 2.10                      | 0.99               | 33.30              | 19.94                      | 18.36               |
+| MobileNetV3-L   | 10.81              | 3.65                      | 1.36               | 13.72              | 6.35                       | 3.28                |
+| EfficientNet-B0 | 13.07              | 3.09                      |                    | 21.30              | 10.68                      |                     |
+| ConvNeXt-T      | 9.24               | 4.50                      | 1.84               | 38.21              | 29.13                      | 27.90               |
+| Swin-T          | 19.70              | 4.65                      | 1.74               | 45.97              | 36.58                      | 34.66               |
+| DeiT-S          | 9.99               | 4.13                      |                    | 31.00              | 26.66                      |                     |
+
+Network on the GPU with CUDA graphs (`--cuda-graph`), ms per image:
+
+| Model           | TensorRT FP16 | + CUDA graph | ORT CUDA FP32 | + CUDA graph |
+| --------------- | ------------- | ------------ | ------------- | ------------ |
+| ResNet-50       | 0.85          | 0.62         | 2.61          | 1.41         |
+| MobileNetV3-L   | 1.16          | 0.43         | 2.88          | 0.72         |
+| EfficientNet-B0 | 1.52          | 0.60         | 3.64          | 0.97         |
+| ConvNeXt-T      | 1.69          | 0.83         | 3.90          | 1.76         |
+| Swin-T          | 1.50          | 0.86         | 11.02         | 2.25         |
+| DeiT-S          | 1.16          | 0.90         | 6.26          | 5.99         |
 
 <!-- benchmark tables end -->
 
@@ -267,6 +300,11 @@ What the numbers show:
   ONNX Runtime with the CUDA execution provider is 1.5 to 3.5 times faster
   than PyTorch. TensorRT INT8 is no faster than FP16 for ResNet-50 on this
   GPU and changes 6 % of its predictions.
+- **CUDA graphs make TensorRT FP16 1.3 to 2.7 times faster** at batch 1
+  (MobileNetV3-L 0.43 instead of 1.16 ms, ResNet-50 0.62 instead of
+  0.85 ms) and ONNX Runtime with CUDA up to 4 times, with the same
+  outputs. They do not help ONNX Runtime with DeiT-S, which runs some
+  nodes on the CPU.
 - **End to end, the SDK is faster than the Python API**, whose image
   pre-processing in Python takes 1.5 to 3.5 ms per image: with TensorRT FP16,
   ResNet-50 takes 1.0 ms per image with the SDK, 2.4 ms with the Python API
@@ -295,6 +333,7 @@ What the numbers show:
 | Your situation                              | Use                                                                                                         |
 | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | NVIDIA GPU, lowest latency                  | TensorRT FP16 (`trt-fp16`) with the SDK (C++ or Python); for ViT/DeiT and EfficientNet, with the Python API |
+| NVIDIA GPU, Python API, batch 1             | `trt-fp16` with `backend_config = dict(cuda_graph=True)`                                                    |
 | Predictions must match PyTorch              | `ort-fp32` or `trt-fp32` with the Python API                                                                |
 | CPU, CNNs such as ResNet                    | `ort-int8` (static) after checking accuracy on your data, else `ort-fp32`                                   |
 | CPU, transformers and ConvNeXt (Swin, DeiT) | `ort-int8dyn`                                                                                               |
