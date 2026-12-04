@@ -1,0 +1,306 @@
+# Deploy models with MMDeploy (modernize-2026 branch)
+
+This page shows how to convert MMPretrain classifiers to ONNX Runtime and
+TensorRT with [MMDeploy](https://github.com/yiluzhou/mmdeploy/tree/modernize-2026),
+run them, and compare their speed and predictions with the PyTorch model.
+On this branch use the `modernize-2026` branch of MMDeploy, which runs on
+the same stack (Python 3.13+, PyTorch 2.10+, CUDA 13) with ONNX Runtime 1.32
+(on the CPU and with the CUDA execution provider) and TensorRT 11.5, in FP32,
+FP16 and INT8. The released MMDeploy 1.3.1 does not run on this stack.
+
+MMPretrain has two scripts for it in `tools/deployment/`:
+
+- `convert.py` converts a classifier: it picks MMDeploy's deploy config for
+  the backend and precision you choose, and runs MMDeploy's converter.
+- `benchmark.py` compares the converted models with the PyTorch model: the
+  speed of each, and whether they predict the same classes.
+
+MMDeploy supports the image classifiers of MMPretrain (`ImageClassifier`
+with the usual backbones, necks and heads; MMDeploy's
+[list](https://github.com/yiluzhou/mmdeploy/blob/modernize-2026/docs/en/04-supported-codebases/mmpretrain.md)),
+not the self-supervised and multimodal models.
+
+## Install MMDeploy
+
+Install MMDeploy into the environment where MMPretrain is installed (see
+[Get Started](../get_started.md)), so that it uses your MMPretrain, also an
+editable clone. With that environment active:
+
+```shell
+# ONNX Runtime and TensorRT for Python, and the FP16/INT8 converters
+pip install onnx==1.23.2 onnxruntime-gpu==1.32.0 onnxconverter-common==1.16.0 \
+    tensorrt-cu13==11.5.0.63 h5py
+# CPU only, instead: pip install onnx==1.23.2 onnxruntime==1.32.0 onnxconverter-common==1.16.0 h5py
+
+git clone -b modernize-2026 --recursive https://github.com/yiluzhou/mmdeploy.git
+cd mmdeploy
+```
+
+Then build MMDeploy's custom operators, and the SDK if you want it, and
+install the Python package, as described in MMDeploy's
+[Build the custom operators and the SDK](https://github.com/yiluzhou/mmdeploy/blob/modernize-2026/docs/en/get_started.md#build-the-custom-operators-and-the-sdk)
+(on a CPU-only machine:
+[CPU only](https://github.com/yiluzhou/mmdeploy/blob/modernize-2026/docs/en/get_started.md#cpu-only),
+from `get_backend_sdks.sh` on). In short, on a GPU machine:
+
+```shell
+PPLCV_CUDA_ARCHS="86" bash tools/scripts/get_backend_sdks.sh ort-gpu trt cudnn pplcv
+# set the variables it prints (ONNXRUNTIME_DIR, TENSORRT_DIR, CUDNN_DIR, PPLCV_DIR
+# and LD_LIBRARY_PATH), then build the operators and the SDK
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=86 \
+    -DMMDEPLOY_TARGET_DEVICES="cpu;cuda" -DMMDEPLOY_TARGET_BACKENDS="ort;trt" \
+    -DONNXRUNTIME_DIR=$ONNXRUNTIME_DIR -DTENSORRT_DIR=$TENSORRT_DIR \
+    -DCUDNN_DIR=$CUDNN_DIR -Dpplcv_DIR=$PPLCV_DIR/lib/cmake/ppl \
+    -DMMDEPLOY_BUILD_SDK=ON -DMMDEPLOY_BUILD_SDK_PYTHON_API=ON \
+    -DMMDEPLOY_BUILD_EXAMPLES=ON -DMMDEPLOY_CODEBASES="mmcls" \
+    -DPython_EXECUTABLE=$(which python)
+cmake --build build -j 8 && cmake --install build
+pip install --no-build-isolation -e .
+export PYTHONPATH=$PWD/build/lib:$PYTHONPATH          # the SDK's Python API
+export LD_LIBRARY_PATH=$PWD/build/lib:$LD_LIBRARY_PATH
+export MMDEPLOY_DIR=$PWD                              # for MMPretrain's scripts
+```
+
+`86` is the compute capability of an RTX 30 series GPU; use your GPU's
+(`nvidia-smi --query-gpu=compute_cap --format=csv`). MMDeploy's own
+installation (Conda, uv or Docker) also works: it installs MMPretrain from
+this branch; to use your MMPretrain clone in it, run
+`pip install --no-build-isolation -e /path/to/mmpretrain` afterwards.
+
+Check it from the MMPretrain folder:
+
+```shell
+python -c "import mmdeploy, mmpretrain; print(mmdeploy.__file__, mmpretrain.__file__)"
+python -c "import mmdeploy_runtime"   # only with the SDK
+```
+
+## Convert a model
+
+```shell
+python tools/deployment/convert.py configs/resnet/resnet50_8xb32_in1k.py \
+    https://download.openmmlab.com/mmclassification/v0/resnet/resnet50_8xb32_in1k_20210831-ea4938fc.pth \
+    --targets ort-fp32 trt-fp16 --work-dir work_dirs/deploy/resnet50
+```
+
+| Target        | Backend model                                                           | Runs on  |
+| ------------- | ----------------------------------------------------------------------- | -------- |
+| `ort-fp32`    | ONNX Runtime, FP32: the same results as PyTorch                         | CPU, GPU |
+| `ort-fp16`    | ONNX Runtime, FP16 weights and compute: half the file size              | CPU, GPU |
+| `ort-int8`    | ONNX Runtime, static INT8, calibrated on 256 validation images          | CPU      |
+| `ort-int8dyn` | ONNX Runtime, dynamic INT8 (weights of MatMul and Gemm), no calibration | CPU      |
+| `trt-fp32`    | TensorRT engine, FP32                                                   | GPU      |
+| `trt-fp16`    | TensorRT engine, FP16                                                   | GPU      |
+| `trt-int8`    | TensorRT engine, INT8, calibrated as `ort-int8`                         | GPU      |
+
+Each target gets a folder in `--work-dir` with the backend model
+(`end2end.onnx` or `end2end.engine`), the deploy config the script used
+(`deploy_cfg.py`), the files of the SDK (`deploy.json`, `pipeline.json`,
+`detail.json`), the conversion log, and `output_pytorch.jpg` and
+`output_<backend>.jpg`, which show the prediction of both on the test image.
+
+- `--mmdeploy` (or the variable `MMDEPLOY_DIR`) is the MMDeploy folder;
+  without it the script uses the folder of the installed `mmdeploy`.
+
+- The checkpoint can be a file or a URL. The input size comes from the
+  config's test pipeline (for example 224 or 384); the TensorRT engines
+  take batches of 1 to 8 images.
+
+- TensorRT engines run only on the GPU model and the TensorRT version that
+  built them: convert them on the machine that runs them.
+
+- `ort-int8` and `trt-int8` calibrate on the model config's validation
+  dataset, which must be there. To calibrate on other images, for example
+  your own image folder, pass a config that changes the dataset with
+  `--calib-dataset-cfg calib.py`:
+
+  ```python
+  _base_ = ['configs/resnet/resnet50_8xb32_in1k.py']
+  val_dataloader = dict(
+      batch_size=1,
+      dataset=dict(
+          _delete_=True,
+          type='CustomDataset',
+          data_root='data/my_images',   # a folder of images, no labels needed
+          with_label=False,
+          pipeline={{_base_.test_pipeline}}))
+  ```
+
+  A few hundred images that look like the ones the model will see are
+  enough (ResNet-50 calibrated on 300 Imagenette training images: 85.6 %
+  top-1 on Imagenette val, FP32 86.1 %).
+
+- `--deploy-cfg` uses one of your own deploy configs instead (with one
+  target); see MMDeploy's [configs/mmpretrain](https://github.com/yiluzhou/mmdeploy/tree/modernize-2026/configs/mmpretrain).
+
+The script runs MMDeploy's `tools/deploy.py`; the command it ran is at the
+top of the conversion log.
+
+## Run a converted model
+
+With MMDeploy's Python API, which uses MMPretrain's pre- and
+post-processing:
+
+```python
+from mmdeploy.apis import inference_model
+
+result = inference_model(
+    model_cfg='configs/resnet/resnet50_8xb32_in1k.py',
+    deploy_cfg='work_dirs/deploy/resnet50/trt-fp16/deploy_cfg.py',
+    backend_files=['work_dirs/deploy/resnet50/trt-fp16/end2end.engine'],
+    img='demo/demo.JPEG',
+    device='cuda')
+print(result[0].pred_label, result[0].pred_score.max())   # a DataSample
+```
+
+With the SDK, without PyTorch at run time (C, C++, C# and Java have the
+same API):
+
+```python
+import cv2
+from mmdeploy_runtime import Classifier
+
+classifier = Classifier('work_dirs/deploy/resnet50/trt-fp16', 'cuda', 0)
+for label, score in classifier(cv2.imread('demo/demo.JPEG')):
+    print(label, score)   # the top classes, best first
+```
+
+MMDeploy's demos do the same from the command line:
+`python $MMDEPLOY_DIR/demo/python/image_classification.py cuda work_dirs/deploy/resnet50/trt-fp16 demo/demo.JPEG`,
+and `$MMDEPLOY_DIR/build/bin/classifier`.
+
+Evaluate a converted model on a dataset with MMDeploy's `tools/test.py`:
+
+```shell
+python $MMDEPLOY_DIR/tools/test.py work_dirs/deploy/resnet50/trt-fp16/deploy_cfg.py \
+    configs/resnet/resnet50_8xb32_in1k.py \
+    --model work_dirs/deploy/resnet50/trt-fp16/end2end.engine --device cuda
+```
+
+MMDeploy measured the accuracy of each backend and precision for several
+classifiers in its
+[accuracy tables](https://github.com/yiluzhou/mmdeploy/blob/modernize-2026/docs/en/get_started.md#which-precision-to-use):
+FP32 and FP16 give the accuracy of PyTorch within 0.1 points.
+
+## Compare speed and predictions with PyTorch
+
+```shell
+python tools/deployment/benchmark.py configs/resnet/resnet50_8xb32_in1k.py \
+    resnet50_8xb32_in1k_20210831-ea4938fc.pth \
+    --work-dir work_dirs/deploy/resnet50 --device cuda --sdk \
+    --images data/imagenet/val --num-images 50
+```
+
+runs PyTorch FP32, PyTorch with automatic mixed precision (FP16), and every
+model converted into `--work-dir` (ONNX Runtime with the CUDA execution
+provider on the GPU) on the same images, and prints a table such as:
+
+| Model              | Network ms (batch 1) | End-to-end ms/img | Same top-1 as PyTorch FP32 / max score difference | SDK ms/img | SDK vs PyTorch FP32 |
+| ------------------ | -------------------- | ----------------- | ------------------------------------------------- | ---------- | ------------------- |
+| PyTorch FP32       | 7.52                 | 9.12              | 100.0 % / 0.0e+00                                 | -          | -                   |
+| PyTorch AMP (FP16) | 9.51                 | 11.49             | 100.0 % / 2.0e-03                                 | -          | -                   |
+| ort-fp32           | 2.59                 | 4.28              | 100.0 % / 3.0e-03                                 | 2.75       | 100.0 % / 1.4e-01   |
+| ort-fp16           | 2.70                 | 4.69              | 100.0 % / 2.2e-03                                 | 3.07       | 100.0 % / 1.4e-01   |
+| trt-fp32           | 1.90                 | 3.43              | 100.0 % / 3.0e-03                                 | 2.04       | 100.0 % / 1.4e-01   |
+| trt-fp16           | 0.86                 | 2.35              | 100.0 % / 1.8e-02                                 | 0.98       | 100.0 % / 1.4e-01   |
+| trt-int8           | 0.92                 | 2.66              | 94.0 % / 3.7e-01                                  | 1.14       | 94.0 % / 3.0e-01    |
+
+- **Network**: the network alone, from the preprocessed input on the device
+  to the class scores (batch `--batch-size`, default 1). This is what the
+  backends speed up.
+- **End-to-end**: from a decoded image to the prediction through the Python
+  API (test pipeline, normalization, network, post-processing), per image.
+- **SDK** (`--sdk`): the same with the SDK, whose pre- and post-processing
+  run in C++.
+- **Same top-1 / score difference**: on how many of the `--num-images`
+  images the model predicts the same class as PyTorch FP32, and the largest
+  difference of a class score.
+
+With `--device cpu`, it compares PyTorch on the CPU with the ONNX Runtime
+models on the CPU. `--out results.json` saves the numbers.
+
+Measured with this script on an RTX 3090 and an i9-10850K (10 cores, AVX2),
+batch 1, 50 Imagenette validation images; times in ms:
+
+<!-- benchmark tables start -->
+
+Network on the GPU, ms per image (ORT CUDA: ONNX Runtime with the CUDA execution provider):
+
+| Model           | PyTorch FP32 | PyTorch AMP | ORT CUDA FP32 | TensorRT FP32 | TensorRT FP16 | TensorRT INT8 |
+| --------------- | ------------ | ----------- | ------------- | ------------- | ------------- | ------------- |
+| ResNet-50       | 7.52         | 9.51        | 2.59          | 1.90          | 0.86          | 0.92          |
+| MobileNetV3-L   | 8.56         | 11.44       | 2.85          | 1.21          | 1.11          |               |
+| EfficientNet-B0 | 12.54        | 16.92       | 3.68          | 1.82          | 1.54          |               |
+| ConvNeXt-T      | 6.65         | 10.89       | 4.38          | 1.83          | 1.61          |               |
+| Swin-T          | 16.39        | 20.75       | 7.05          | 1.98          | 1.43          |               |
+| DeiT-S          | 7.09         | 10.17       | 3.61          | 1.86          | 1.19          |               |
+
+Network on the CPU, ms per image:
+
+| Model           | PyTorch FP32 | ORT FP32 | ORT FP16 | ORT INT8 static | ORT INT8 dynamic |
+| --------------- | ------------ | -------- | -------- | --------------- | ---------------- |
+| ResNet-50       | 33.81        | 16.66    | 17.69    | 10.51           | 17.42            |
+| MobileNetV3-L   | 11.92        | 2.60     | 2.58     |                 | 2.25             |
+| EfficientNet-B0 | 20.59        | 8.27     | 9.01     |                 | 8.04             |
+| ConvNeXt-T      | 37.09        | 24.69    | 30.52    |                 | 20.55            |
+| Swin-T          | 45.12        | 33.73    | 37.22    |                 | 27.74            |
+| DeiT-S          | 31.62        | 22.58    | 25.70    |                 | 18.20            |
+
+End to end, ms per image (an empty cell: the SDK cannot run the model):
+
+| Model           | PyTorch FP32 (GPU) | TensorRT FP16, Python API | TensorRT FP16, SDK | PyTorch FP32 (CPU) | ORT FP32 (CPU), Python API | ORT FP32 (CPU), SDK |
+| --------------- | ------------------ | ------------------------- | ------------------ | ------------------ | -------------------------- | ------------------- |
+| ResNet-50       | 9.12               | 2.35                      | 0.98               | 31.69              | 19.10                      | 17.55               |
+| MobileNetV3-L   | 11.59              | 3.80                      | 1.23               | 13.96              | 6.00                       | 3.26                |
+| EfficientNet-B0 | 14.18              | 3.14                      |                    | 22.23              | 10.80                      |                     |
+| ConvNeXt-T      | 9.66               | 5.26                      | 1.83               | 37.34              | 29.37                      | 27.15               |
+| Swin-T          | 20.01              | 4.89                      | 1.72               | 45.37              | 36.06                      | 34.59               |
+| DeiT-S          | 10.48              | 4.45                      |                    | 30.00              | 26.75                      |                     |
+
+<!-- benchmark tables end -->
+
+What the numbers show:
+
+- **On the GPU, TensorRT FP16 runs the networks 4 to 11 times faster than
+  PyTorch FP32** (ResNet-50 0.9 instead of 7.5 ms). At batch 1, PyTorch
+  spends most of its time launching GPU kernels from Python, not computing;
+  this is also why automatic mixed precision (AMP) is slower than FP32 here.
+  ONNX Runtime with the CUDA execution provider is 1.5 to 3.5 times faster
+  than PyTorch. TensorRT INT8 is no faster than FP16 for ResNet-50 on this
+  GPU and changes 6 % of its predictions.
+- **End to end, the SDK is faster than the Python API**, whose image
+  pre-processing in Python takes 1.5 to 3.5 ms per image: with TensorRT FP16,
+  ResNet-50 takes 1.0 ms per image with the SDK, 2.4 ms with the Python API
+  and 9.1 ms with PyTorch.
+- **On the CPU, ONNX Runtime FP32 is 1.3 to 4.6 times faster than PyTorch**
+  (MobileNetV3-L 2.6 instead of 11.9 ms, ResNet-50 16.7 instead of 33.8 ms,
+  Swin-T 33.7 instead of 45.1 ms). FP16 is not faster on the CPU (most x86
+  CPUs have no FP16 arithmetic); it only halves the model file.
+- **INT8 on the CPU:** static INT8 makes ResNet-50 1.6 times faster than FP32
+  (top-1 86.0 instead of 86.1 % on Imagenette, from MMDeploy's tables);
+  dynamic INT8 makes the transformers and ConvNeXt 1.2 to 1.25 times faster
+  at a loss of at most 0.3 points. Static INT8 does not suit EfficientNet
+  and MobileNet (MMDeploy's tables).
+- **FP32 backends predict the same classes as PyTorch**, with scores within
+  0.003; FP16 within 0.02.
+- **The SDK's results differ slightly from the Python API's**, because its
+  C++ pre-processing resizes images with OpenCV, not with the resize of the
+  config (Pillow for MobileNetV3-L). Top-1 on Imagenette (TensorRT FP16):
+  ResNet-50 86.06 % (Python API 86.11 %), MobileNetV3-L 89.55 % (88.15 %).
+  The SDK does not run EfficientNet (`EfficientNetCenterCrop` is not
+  implemented in C++) and ViT/DeiT (`VisionTransformerClsHead`); use the
+  Python API for them.
+
+## Which backend to use
+
+| Your situation                              | Use                                                                                                         |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| NVIDIA GPU, lowest latency                  | TensorRT FP16 (`trt-fp16`) with the SDK (C++ or Python); for ViT/DeiT and EfficientNet, with the Python API |
+| Predictions must match PyTorch              | `ort-fp32` or `trt-fp32` with the Python API                                                                |
+| CPU, CNNs such as ResNet                    | `ort-int8` (static) after checking accuracy on your data, else `ort-fp32`                                   |
+| CPU, transformers and ConvNeXt (Swin, DeiT) | `ort-int8dyn`                                                                                               |
+| CPU, MobileNet and EfficientNet             | `ort-fp32`                                                                                                  |
+| Smaller model files                         | `ort-fp16` (half the size, the accuracy of FP32)                                                            |
+
+Convert TensorRT engines on the machine that runs them, and check the
+accuracy of the converted model on your validation data with MMDeploy's
+`tools/test.py` before you deploy it.

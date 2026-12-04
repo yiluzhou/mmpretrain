@@ -209,7 +209,8 @@ python demo/image_demo.py demo/demo.JPEG resnet18_8xb32_in1k --device cuda
 
 prints the predicted class of the demo image (`water snake`). Then train a
 classifier on your own images as described in
-[Train and test](./user_guides/train.md).
+[Train and test](./user_guides/train.md), and deploy it with ONNX Runtime
+or TensorRT as described in [Deploy](./user_guides/deploy.md).
 
 ### Edit MMPretrain and train from your own folder
 

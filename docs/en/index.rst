@@ -60,6 +60,7 @@ We always welcome *PRs* and *Issues* for the betterment of MMPretrain.
    user_guides/inference.md
    user_guides/train.md
    user_guides/test.md
+   user_guides/deploy.md
    user_guides/downstream.md
 
 .. _AdvancedGuides:
