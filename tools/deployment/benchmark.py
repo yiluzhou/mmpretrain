@@ -175,14 +175,15 @@ def sdk_model(work_dir, device, cfg):
 
 
 def sdk_supported(folder, device):
-    """Whether the SDK loads the model.
+    """Whether the SDK runs the model.
 
     Tried in a child process, because the SDK aborts the process for models it
     does not support.
     """
-    code = ('import sys; import mmdeploy_runtime as rt; '
-            f'getattr(rt, {SDK_CLASS!r})({folder!r}, '
-            f'{device.split(":")[0]!r}, 0)')
+    code = ('import numpy as np; import mmdeploy_runtime as rt; '
+            f'm = getattr(rt, {SDK_CLASS!r})({folder!r}, '
+            f'{device.split(":")[0]!r}, 0); '
+            'm(np.zeros((256, 256, 3), np.uint8))')
     return subprocess.run([sys.executable, '-c', code]).returncode == 0
 
 
