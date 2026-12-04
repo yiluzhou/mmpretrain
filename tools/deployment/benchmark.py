@@ -59,7 +59,7 @@ def parse_args():
     parser.add_argument(
         '--images',
         default=osp.join(osp.dirname(__file__), '../../demo'),
-        help='image folder (images are used in turn)')
+        help='image folder, searched recursively (images are used in turn)')
     parser.add_argument(
         '--num-images',
         type=int,
@@ -192,8 +192,8 @@ def load_images(path, num):
     if osp.isdir(path):
         import os
         files = sorted(
-            osp.join(path, f) for f in os.listdir(path)
-            if f.lower().endswith(exts))
+            osp.join(root, f) for root, _, names in os.walk(path)
+            for f in names if f.lower().endswith(exts))
     else:
         files = [path]
     files = files[:num]
