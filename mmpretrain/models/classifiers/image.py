@@ -56,7 +56,7 @@ class ImageClassifier(BaseClassifier):
         data_preprocessor = data_preprocessor or {}
 
         if isinstance(data_preprocessor, dict):
-            data_preprocessor.setdefault('type', 'ClsDataPreprocessor')
+            data_preprocessor.setdefault('type', 'mmpretrain.ClsDataPreprocessor')
             data_preprocessor.setdefault('batch_augments', train_cfg)
             data_preprocessor = MODELS.build(data_preprocessor)
         elif not isinstance(data_preprocessor, nn.Module):
